@@ -193,7 +193,7 @@ All routes except `/login` are wrapped in `ShellComponent` and protected by `Aut
 - Exercise CRUD and equipment linking are wired through `ExerciseService`.
 - User creation, role updates, deletion, search, and filtering are wired through `UserService`.
 - Activity summary, filtering, pagination, and refresh are wired through `ActivityService`.
-- Floor plans support create/update/delete, unassigned equipment, drag positioning, bulk save (**Save changes**), and removal. The backend seeds the real building's Levels 1, 3, 4 and 5 (rooms at 20 px per metre, polygons labelled at their corners' average; voids unlabelled), so spots saved here are where the app's building map shows the machines. Testing guide: `docs/MAP_PLACEMENT_TESTING.md`
+- Floor plans support create/update/delete, unassigned equipment, drag positioning, bulk save (**Save changes**), and removal. The backend seeds the real building's Levels 1, 3, 4 and 5 (rooms at 20 px per metre, polygons labelled at their corners' average; voids unlabelled), so spots saved here are where the app's building map shows the machines. The equipment canvas has no scroll bars: the wheel or a trackpad pinch (a ctrl+wheel event) zooms around the cursor (10–400%), dragging the background pans, and −/+/Fit sit in the toolbar. A floor opens fitted. Drops and drags divide screen pixels by the zoom. Chrome/Edge/Firefox only; Safari sends pinches as gesture events, which aren't handled. Testing guide: `docs/MAP_PLACEMENT_TESTING.md`
 
 ---
 

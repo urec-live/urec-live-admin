@@ -175,6 +175,20 @@ interface CanvasEquipment extends FloorPlanEquipment {
                   <span class="text-xs text-gray-400">
                     {{ selectedFloor()!.width }}×{{ selectedFloor()!.height }}px
                   </span>
+                  @if (mode === 'equipment') {
+                    <div class="flex items-center">
+                      <button mat-icon-button (click)="zoomButton(1 / ZOOM_STEP)" matTooltip="Zoom out" aria-label="Zoom out">
+                        <mat-icon>remove</mat-icon>
+                      </button>
+                      <span class="text-xs text-gray-500" data-testid="zoom-level">{{ zoomPercent() }}%</span>
+                      <button mat-icon-button (click)="zoomButton(ZOOM_STEP)" matTooltip="Zoom in" aria-label="Zoom in">
+                        <mat-icon>add</mat-icon>
+                      </button>
+                      <button mat-icon-button (click)="fit()" matTooltip="Fit the floor" aria-label="Fit the floor">
+                        <mat-icon>fit_screen</mat-icon>
+                      </button>
+                    </div>
+                  }
                 </div>
                 <div class="flex items-center gap-2">
                   @if (hasUnsavedChanges()) {
@@ -225,13 +239,17 @@ interface CanvasEquipment extends FloorPlanEquipment {
                 class="flex-1 flex overflow-hidden"
                 [class.hidden]="mode === 'areas'"
               >
-                <!-- Canvas -->
+                <!-- Canvas: the wheel or a trackpad pinch zooms, dragging the background pans -->
                 <div
-                  class="flex-1 overflow-auto bg-gray-100 p-4"
+                  class="flex-1 relative overflow-hidden bg-gray-100 cursor-grab"
                   #canvasContainer
+                  (wheel)="onWheel($event)"
+                  (mousedown)="startPan($event)"
                 >
                   <div
-                    class="relative bg-white border-2 border-dashed border-gray-300 rounded-xl mx-auto"
+                    class="absolute bg-white border-2 border-dashed border-gray-300 rounded-xl"
+                    style="left: 0; top: 0; transform-origin: 0 0"
+                    [style.transform]="'translate(' + pan().x + 'px, ' + pan().y + 'px) scale(' + zoom() + ')'"
                     [style.width.px]="selectedFloor()!.width"
                     [style.height.px]="selectedFloor()!.height"
                     #canvas
@@ -546,9 +564,13 @@ export class FloorMapEditorComponent implements OnInit {
         if (ok) {
           this.layoutDirty.set(false);
           this.mode = mode;
+          if (mode === 'equipment') this.fitSoon();
         }
       });
-    } else this.mode = mode;
+    } else {
+      this.mode = mode;
+      if (mode === 'equipment') this.fitSoon();
+    }
   }
   private confirmDiscard(): Observable<boolean> {
     return this.dialog
@@ -616,6 +638,73 @@ export class FloorMapEditorComponent implements OnInit {
   });
 
   @ViewChild('canvas') canvasRef!: ElementRef<HTMLDivElement>;
+  @ViewChild('canvasContainer') viewportRef?: ElementRef<HTMLDivElement>;
+
+  // --- Zoom and pan (the canvas is scaled by `zoom`, then moved by `pan` inside the viewport) ---
+
+  readonly ZOOM_STEP = 1.25;
+  zoom = signal(1);
+  pan = signal({ x: 0, y: 0 });
+  // Not the number pipe: its locale code lands in the shared initial chunk (bundle budget).
+  zoomPercent = computed(() => Math.round(this.zoom() * 100));
+
+  /** Scales by `factor` (between 10% and 400%) keeping the viewport point (x, y) still. */
+  zoomAt(factor: number, x: number, y: number) {
+    const z = this.zoom();
+    const next = Math.min(4, Math.max(0.1, z * factor));
+    const p = this.pan();
+    this.zoom.set(next);
+    this.pan.set({ x: x - ((x - p.x) * next) / z, y: y - ((y - p.y) * next) / z });
+  }
+
+  zoomButton(factor: number) {
+    const box = this.viewportRef?.nativeElement;
+    this.zoomAt(factor, (box?.clientWidth ?? 0) / 2, (box?.clientHeight ?? 0) / 2);
+  }
+
+  /** Mouse wheel, or a trackpad pinch (which browsers send as a wheel event with ctrlKey). */
+  onWheel(event: WheelEvent) {
+    event.preventDefault(); // no page scroll, and no browser zoom on ctrl+wheel/pinch
+    const dy = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY; // Firefox counts lines
+    const rect = this.viewportRef!.nativeElement.getBoundingClientRect();
+    this.zoomAt(
+      Math.exp(-dy * (event.ctrlKey ? 0.01 : 0.002)),
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+    );
+  }
+
+  startPan(event: MouseEvent) {
+    if (event.button !== 0) return;
+    event.preventDefault(); // don't select the room labels while dragging
+    const start = { x: event.clientX - this.pan().x, y: event.clientY - this.pan().y };
+    const onMove = (e: MouseEvent) =>
+      this.pan.set({ x: e.clientX - start.x, y: e.clientY - start.y });
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  /** Shows the whole floor, centred. Does nothing while the viewport is hidden (Rooms & places). */
+  fit() {
+    const floor = this.selectedFloor();
+    const box = this.viewportRef?.nativeElement;
+    if (!floor || !box?.clientWidth || !box.clientHeight) return;
+    const z = Math.min(box.clientWidth / floor.width, box.clientHeight / floor.height) * 0.95;
+    this.zoom.set(z);
+    this.pan.set({
+      x: (box.clientWidth - floor.width * z) / 2,
+      y: (box.clientHeight - floor.height * z) / 2,
+    });
+  }
+
+  /** After the next render, once the viewport for this floor is on screen. */
+  private fitSoon() {
+    requestAnimationFrame(() => this.fit());
+  }
 
   ngOnInit() {
     this.loadData();
@@ -676,6 +765,8 @@ export class FloorMapEditorComponent implements OnInit {
     this.applyFloor(floor);
   }
   private applyFloor(floor: FloorPlan) {
+    // A reload after saving re-applies the same floor; keep the admin's zoom then.
+    if (floor.id !== this.selectedFloor()?.id) this.fitSoon();
     this.layoutDirty.set(false);
     this.selectedFloor.set(floor);
     this.canvasEquipment.set(
@@ -811,8 +902,8 @@ export class FloorMapEditorComponent implements OnInit {
     if (!this.draggingEquipment || !this.canvasRef) return;
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const x = (event.clientX - rect.left) / this.zoom();
+    const y = (event.clientY - rect.top) / this.zoom();
 
     const eq = this.draggingEquipment;
     const newCanvasEq: CanvasEquipment = {
@@ -834,16 +925,18 @@ export class FloorMapEditorComponent implements OnInit {
 
   startDragOnCanvas(event: MouseEvent, eq: CanvasEquipment) {
     event.preventDefault();
+    event.stopPropagation(); // dragging a machine, not panning the map
     this.activeDragEq = eq;
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
-    this.dragOffsetX = event.clientX - rect.left - eq.canvasX;
-    this.dragOffsetY = event.clientY - rect.top - eq.canvasY;
+    const zoom = this.zoom();
+    this.dragOffsetX = (event.clientX - rect.left) / zoom - eq.canvasX;
+    this.dragOffsetY = (event.clientY - rect.top) / zoom - eq.canvasY;
 
     const onMove = (e: MouseEvent) => {
       if (!this.activeDragEq) return;
-      const newX = e.clientX - rect.left - this.dragOffsetX;
-      const newY = e.clientY - rect.top - this.dragOffsetY;
+      const newX = (e.clientX - rect.left) / zoom - this.dragOffsetX;
+      const newY = (e.clientY - rect.top) / zoom - this.dragOffsetY;
       const floor = this.selectedFloor()!;
       const clampedX = Math.max(20, Math.min(newX, floor.width - 20));
       const clampedY = Math.max(20, Math.min(newY, floor.height - 20));

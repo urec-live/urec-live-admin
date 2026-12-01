@@ -60,11 +60,15 @@ describe('Floor map editor', () => {
 
   it('keeps a dropped machine unsaved until Save changes, then saves its spot', () => {
     expect(saveButton().disabled).toBeTrue();
+    editor.zoom.set(0.5);
+    editor.pan.set({ x: 30, y: 20 });
+    fixture.detectChanges();
 
+    // Screen pixels are halved at 50%, so this lands on floor pixel (480.4, 150.6).
     editor.onSidebarDragStart({ dataTransfer: null } as DragEvent, rack);
     const canvas = editor.canvasRef.nativeElement.getBoundingClientRect();
     editor.onCanvasDrop({
-      preventDefault: () => {}, clientX: canvas.left + 480.4, clientY: canvas.top + 150.6,
+      preventDefault: () => {}, clientX: canvas.left + 240.2, clientY: canvas.top + 75.3,
     } as DragEvent);
     fixture.detectChanges();
 
@@ -79,5 +83,87 @@ describe('Floor map editor', () => {
       { equipmentId: 42, floorX: 480, floorY: 151, floorLabel: undefined },
     ]);
     expect(editor.hasUnsavedChanges()).toBeFalse();
+  });
+
+  describe('zoom and pan', () => {
+    const viewport = () => editor.viewportRef!.nativeElement;
+    const at = (x: number, y: number) => {
+      const r = viewport().getBoundingClientRect();
+      return { clientX: r.left + x, clientY: r.top + y, bubbles: true };
+    };
+    // Where floor point (fx, fy) is drawn in the viewport.
+    const screen = (fx: number, fy: number) => [
+      editor.pan().x + fx * editor.zoom(), editor.pan().y + fy * editor.zoom(),
+    ];
+    beforeEach(() => {
+      fixture.nativeElement.style.display = 'block';
+      fixture.nativeElement.style.height = '700px';
+      fixture.detectChanges();
+    });
+
+    it('fits the whole floor, centred, with no scroll bars', () => {
+      editor.zoom.set(3);
+      editor.fit();
+      const { clientWidth: w, clientHeight: h } = viewport();
+      expect(1000 * editor.zoom()).toBeLessThanOrEqual(w);
+      expect(600 * editor.zoom()).toBeLessThanOrEqual(h);
+      const [cx, cy] = screen(500, 300);
+      expect(cx).toBeCloseTo(w / 2, 5);
+      expect(cy).toBeCloseTo(h / 2, 5);
+      expect(getComputedStyle(viewport()).overflow).toBe('hidden');
+    });
+
+    it('zooms with the wheel around the cursor, and a pinch zooms too', () => {
+      editor.zoom.set(1);
+      editor.pan.set({ x: 0, y: 0 });
+      const wheel = new WheelEvent('wheel', { ...at(200, 100), deltaY: -100, cancelable: true });
+      viewport().dispatchEvent(wheel);
+
+      expect(wheel.defaultPrevented).toBeTrue(); // the page neither scrolls nor zooms
+      expect(editor.zoom()).toBeGreaterThan(1);
+      const [x, y] = screen(200, 100); // the floor point under the cursor stays under it
+      expect(x).toBeCloseTo(200, 5);
+      expect(y).toBeCloseTo(100, 5);
+
+      const before = editor.zoom();
+      viewport().dispatchEvent(new WheelEvent('wheel', { ...at(200, 100), deltaY: 20, ctrlKey: true, cancelable: true }));
+      expect(editor.zoom()).toBeLessThan(before);
+    });
+
+    it('zooms with the + and − buttons, between 10% and 400%', () => {
+      editor.zoom.set(1);
+      const button = (label: string) => el().querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+      button('Zoom in').click();
+      fixture.detectChanges();
+      expect(editor.zoom()).toBeCloseTo(1.25, 5);
+      expect(el().querySelector('[data-testid="zoom-level"]')!.textContent).toContain('125%');
+      button('Zoom out').click();
+      expect(editor.zoom()).toBeCloseTo(1, 5);
+      for (let i = 0; i < 30; i++) button('Zoom in').click();
+      expect(editor.zoom()).toBe(4);
+      for (let i = 0; i < 60; i++) button('Zoom out').click();
+      expect(editor.zoom()).toBe(0.1);
+    });
+
+    it('pans when the background is dragged, but drags a machine when a machine is', () => {
+      editor.zoom.set(2);
+      editor.pan.set({ x: 10, y: 10 });
+      viewport().dispatchEvent(new MouseEvent('mousedown', { ...at(50, 50), button: 0 }));
+      document.dispatchEvent(new MouseEvent('mousemove', at(110, 90)));
+      document.dispatchEvent(new MouseEvent('mouseup', at(110, 90)));
+      expect(editor.pan()).toEqual({ x: 70, y: 50 });
+
+      // A placed machine: dragging it 60 screen px at 200% moves it 30 floor px, and the map stays put.
+      editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: false }]);
+      fixture.detectChanges();
+      const marker = el().querySelector<HTMLElement>('.cursor-grab.select-none')!;
+      const [mx, my] = screen(100, 100);
+      marker.dispatchEvent(new MouseEvent('mousedown', { ...at(mx, my), button: 0 }));
+      document.dispatchEvent(new MouseEvent('mousemove', at(mx + 60, my)));
+      document.dispatchEvent(new MouseEvent('mouseup', at(mx + 60, my)));
+      expect(editor.pan()).toEqual({ x: 70, y: 50 });
+      expect(editor.canvasEquipment()[0].canvasX).toBeCloseTo(130, 5);
+      expect(editor.canvasEquipment()[0].isDirty).toBeTrue();
+    });
   });
 });

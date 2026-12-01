@@ -193,7 +193,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                       <mat-spinner diameter="18" class="mr-2"></mat-spinner>
                     }
                     <mat-icon>save</mat-icon>
-                    Save Positions
+                    Save changes
                   </button>
                 </div>
               </div>
@@ -274,6 +274,17 @@ interface CanvasEquipment extends FloorPlanEquipment {
                             stroke="#C5D0CA"
                             stroke-width="2"
                           />
+                          @if (area.kind !== 'void') {
+                            <text
+                              [attr.x]="labelAt(area).x"
+                              [attr.y]="labelAt(area).y"
+                              text-anchor="middle"
+                              fill="#4A5D53"
+                              font-size="18"
+                            >
+                              {{ area.name }}
+                            </text>
+                          }
                         }
                       }
                     </svg>
@@ -514,6 +525,12 @@ export class FloorMapEditorComponent implements OnInit {
   layoutDirty = signal(false);
   polygonPoints(area: import('../../core/models/floor-plan.model').FloorArea) {
     return area.points?.map((p) => `${p.x},${p.y}`).join(' ');
+  }
+  /** Where a polygon's name goes: the average of its corners (inside for the building's rooms). */
+  labelAt(area: import('../../core/models/floor-plan.model').FloorArea) {
+    const points = area.points ?? [];
+    const mean = (k: 'x' | 'y') => points.reduce((sum, p) => sum + p[k], 0) / points.length;
+    return { x: mean('x'), y: mean('y') };
   }
   layoutSaved(floor: FloorPlan) {
     this.selectedFloor.set(floor);
@@ -886,7 +903,7 @@ export class FloorMapEditorComponent implements OnInit {
       .subscribe({
         next: (updated) => {
           this.saving.set(false);
-          this.snackBar.open('Positions saved!', 'Close', { duration: 2000 });
+          this.snackBar.open('Changes saved', 'Close', { duration: 2000 });
           // Mark all as clean
           this.canvasEquipment.update((list) =>
             list.map((eq) => ({ ...eq, isDirty: false })),

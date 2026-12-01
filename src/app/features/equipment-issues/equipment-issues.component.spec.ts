@@ -258,6 +258,30 @@ describe('EquipmentIssuesComponent', () => {
     expect(text('[data-testid="machine-11"] mat-expansion-panel-header')).toContain('All resolved');
   });
 
+  it('ranks Moved and Missing (the map is wrong) below damage and names them', () => {
+    service.getGrouped.and.returnValue(of([{
+      ...groups()[1],
+      openReportCount: 3,
+      worstSeverity: 'OUT_OF_ORDER',
+      reports: [
+        report({ id: 5, equipmentId: 11, severity: 'OUT_OF_ORDER' }),
+        report({ id: 6, equipmentId: 11, severity: 'MOVED', description: 'It is by the window now' }),
+        report({ id: 7, equipmentId: 11, severity: 'MISSING', description: 'Not on the map spot anywhere' }),
+      ],
+    }]));
+    service.updateStatus.and.callFake((id, status) =>
+      of(report({ id, equipmentId: 11, severity: 'OUT_OF_ORDER', status, resolvedAt: NOW })));
+    render();
+
+    component.onReportStatusChange(component.groups()[0].reports[0], 'RESOLVED');
+    fixture.detectChanges();
+
+    expect(component.groups()[0].worstSeverity).toBe('MISSING');
+    expect(text('[data-testid="machine-11"] mat-expansion-panel-header')).toContain('Missing');
+    component.onReportStatusChange(component.groups()[0].reports[2], 'RESOLVED');
+    expect(component.groups()[0].worstSeverity).toBe('MOVED');
+  });
+
   it('sets every open report on a machine at once', () => {
     service.updateMachineStatus.and.callFake((equipmentId, status) => {
       const legPress = groups()[0];

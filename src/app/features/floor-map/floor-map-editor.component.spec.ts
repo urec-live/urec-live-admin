@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -33,8 +34,9 @@ describe('Floor map editor', () => {
 
   beforeEach(async () => {
     service = jasmine.createSpyObj<FloorPlanService>('FloorPlanService', [
-      'getAll', 'getUnassignedEquipment', 'updateEquipmentPositions',
-    ]);
+      'getAll', 'getUnassignedEquipment', 'updateEquipmentPositions', 'setLocal',
+    ], { local: signal(false) });
+    service.setLocal.and.callFake((on: boolean) => service.local.set(on));
     service.getAll.and.returnValue(of([floor]));
     service.getUnassignedEquipment.and.returnValue(of([rack]));
     service.updateEquipmentPositions.and.returnValue(of(floor));
@@ -83,6 +85,36 @@ describe('Floor map editor', () => {
       { equipmentId: 42, floorX: 480, floorY: 151, floorLabel: undefined },
     ]);
     expect(editor.hasUnsavedChanges()).toBeFalse();
+  });
+
+  describe('Local layout switch', () => {
+    const toggle = () => el().querySelector<HTMLButtonElement>('mat-slide-toggle button')!;
+    const banner = () => el().querySelector('[data-testid="local-layout-banner"]');
+
+    it('switches to the local layout and reloads the machines from it', () => {
+      expect(banner()).toBeNull();
+      toggle().click();
+      fixture.detectChanges();
+
+      expect(service.setLocal).toHaveBeenCalledOnceWith(true);
+      expect(service.getAll).toHaveBeenCalledTimes(2);
+      expect(service.getUnassignedEquipment).toHaveBeenCalledTimes(2);
+      expect(banner()!.textContent).toContain('venue/equipment-locations.json');
+    });
+
+    it('asks before dropping unsaved moves, and stays on the database if the admin keeps them', () => {
+      editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: true }]);
+      const open = spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(false) });
+      fixture.detectChanges();
+      toggle().click();
+      fixture.detectChanges();
+
+      expect(open).toHaveBeenCalled();
+      expect(service.setLocal).not.toHaveBeenCalled();
+      expect(service.getAll).toHaveBeenCalledTimes(1);
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      expect(editor.hasUnsavedChanges()).toBeTrue();
+    });
   });
 
   describe('zoom and pan', () => {

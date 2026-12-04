@@ -27,3 +27,21 @@ npx ng test --watch=false --browsers=ChromeHeadless
 3. On Level 1 the whole floor shows (fitted). Zoom with the mouse wheel or a trackpad pinch: the map zooms toward the cursor and the page doesn't scroll. Drag the grey/white background to move around. **−**, **+** and **Fit** in the toolbar work too, and the % between them changes. Zoom in on **Fitness**, drag a machine there, then click **Save changes**. Expect "Changes saved"; reload the page and it's still there.
 4. App (emulator, with `EXPO_PUBLIC_MAPBOX_TOKEN`): sign in as `mapmember`, open the Equipment tab (or leave and reopen it). Expect that machine on Level 1 where you dropped it.
 5. App: open that machine, **Report a problem** → **Moved — not where the map shows**, write where it is, send. Admin **Equipment Issues** shows it with a **Moved** chip.
+
+## Local layout (try placements without changing the database)
+
+The admin Floor Map's **Local layout** switch (non-production admin builds) loads and saves machine positions in the backend repo's `venue/equipment-locations.json` instead of the database. Saves with it off go to the database as before. The file is keyed by machine code and level (the floor's `floorNumber`), so it works on any database, and it's committed like any other file. In the app, only someone who turns on **Settings → Developer → Local map layout** (dev builds) sees it; everyone else keeps the database layout. Both switches send the header `X-Map-Layout: local`.
+
+The file only places machines whose codes exist in the database the backend is using: Neon's real machines and the map demo's 160 have different codes, so a layout made on one doesn't place the other's machines. Running this backend against Neon creates the four building floors there on first start (`VenueFloorsInitializer`).
+
+Automated: `floor-plan.service.spec.ts` (the header goes on every machine-position request while the switch is on, and the switch survives a reload) and the editor spec's "Local layout switch" cases (turning it on reloads from the local layout; unsaved moves are kept unless the admin agrees to discard them).
+
+Manual:
+
+1. Start the backend from `urec-live-backend` (`./runall.sh` for Neon, or `./runall.sh --map-demo`) and the admin. The file path is relative to the backend's working folder; a backend without that folder (prod) answers local saves with 409.
+2. Admin **Floor Map**: turn on **Local layout**. Expect the amber banner, and every machine not in the file under **Unassigned Equipment** (the file starts empty).
+3. Drag a machine onto Level 1 and click **Save changes**. Expect "Changes saved", and `git diff` in the backend shows the machine in `venue/equipment-locations.json`. Turn the switch off: the machine is back where the database has it.
+4. App: Profile → Settings → Developer → **Local map layout** on, then open the Equipment tab. Expect the machine where you dropped it. Turn it off and reopen the tab: the database layout again.
+5. Move a machine without saving, then flip the switch: it asks to discard first, and **Cancel** leaves the switch as it was.
+
+Known gap: live machine updates (someone checks in) still carry the database position, so with the app switch on, that machine can jump until the tab refetches (reopen it).

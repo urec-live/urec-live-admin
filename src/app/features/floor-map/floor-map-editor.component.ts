@@ -30,6 +30,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDividerModule } from '@angular/material/divider';
 import {
+  MatSlideToggleChange,
+  MatSlideToggleModule,
+} from '@angular/material/slide-toggle';
+import { environment } from '../../../environments/environment';
+import {
   CdkDragDrop,
   CdkDrag,
   CdkDropList,
@@ -71,6 +76,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
     MatProgressSpinnerModule,
     MatChipsModule,
     MatDividerModule,
+    MatSlideToggleModule,
     DragDropModule,
   ],
   template: `
@@ -87,6 +93,14 @@ interface CanvasEquipment extends FloorPlanEquipment {
           </p>
         </div>
         <div class="flex items-center gap-3">
+          @if (showLayoutSwitch) {
+            <mat-slide-toggle
+              [checked]="localLayout()"
+              (change)="switchLayout($event)"
+              matTooltip="Try out machine positions without changing the database"
+              >Local layout</mat-slide-toggle
+            >
+          }
           <button
             mat-flat-button
             color="primary"
@@ -98,6 +112,17 @@ interface CanvasEquipment extends FloorPlanEquipment {
           </button>
         </div>
       </div>
+      @if (localLayout()) {
+        <div
+          data-testid="local-layout-banner"
+          class="px-6 py-2 border-b border-gray-200 bg-amber-100 text-sm text-amber-700"
+        >
+          <strong>Local layout:</strong> machine positions load from and save
+          to venue/equipment-locations.json in the backend repo, not the
+          database. Members see them only with the app's Local map layout
+          switch on.
+        </div>
+      }
 
       @if (loading()) {
         <div class="flex-1 flex items-center justify-center">
@@ -601,6 +626,22 @@ export class FloorMapEditorComponent implements OnInit {
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
   private destroyRef = inject(DestroyRef);
+
+  readonly showLayoutSwitch = !environment.production;
+  readonly localLayout = this.floorPlanService.local;
+
+  /** Local layout on or off: reloads the machines from that layout, after asking to drop unsaved work. */
+  switchLayout(event: MatSlideToggleChange) {
+    const apply = () => {
+      this.floorPlanService.setLocal(event.checked);
+      this.loadData();
+    };
+    if (!this.hasUnsavedChanges() && !this.layoutDirty()) return apply();
+    this.confirmDiscard().subscribe((ok) => {
+      if (ok) apply();
+      else event.source.checked = !event.checked;
+    });
+  }
 
   loading = signal(true);
   saving = signal(false);

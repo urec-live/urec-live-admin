@@ -10,7 +10,7 @@ The backend must run `migrations/20261201_issue_severity_map_reports.sql`. Witho
 SELECT conname FROM pg_constraint WHERE conrelid = 'equipment_issue_reports'::regclass AND contype = 'c';
 ```
 
-On first start after deploy, `VenueFloorsInitializer` creates the four building floors (log line `Created 4 UREC building floors`). It doesn't move or create machines.
+On first start after deploy, `VenueFloorsInitializer` creates the five building floors (log line `Created 5 UREC building floors`). A database seeded before Level 2 existed gets just Level 2 on the next start (`Created 1 UREC building floors`). It doesn't move or create machines.
 
 ## Automated
 
@@ -32,7 +32,7 @@ npx ng test --watch=false --browsers=ChromeHeadless
 
 The admin Floor Map's **Local layout** switch (non-production admin builds) loads and saves machine positions in the backend repo's `venue/equipment-locations.json` instead of the database. Saves with it off go to the database as before. The file is keyed by machine code and level (the floor's `floorNumber`), so it works on any database, and it's committed like any other file. In the app, only someone who turns on **Settings → Developer → Local map layout** (dev builds) sees it; everyone else keeps the database layout. Both switches send the header `X-Map-Layout: local`.
 
-The file only places machines whose codes exist in the database the backend is using: Neon's real machines and the map demo's 160 have different codes, so a layout made on one doesn't place the other's machines. Running this backend against Neon creates the four building floors there on first start (`VenueFloorsInitializer`).
+The file only places machines whose codes exist in the database the backend is using: Neon's real machines and the map demo's 160 have different codes, so a layout made on one doesn't place the other's machines. Running this backend against Neon creates the building floors there on first start, and any level it doesn't have yet on a later one (`VenueFloorsInitializer`).
 
 Automated: `floor-plan.service.spec.ts` (the header goes on every machine-position request while the switch is on, and the switch survives a reload) and the editor spec's "Local layout switch" cases (turning it on reloads from the local layout; unsaved moves are kept unless the admin agrees to discard them).
 

@@ -106,6 +106,23 @@ describe('Floor map editor', () => {
     expect(undoButton()).toBeUndefined(); // Undo is for the local layout only
   });
 
+  it('centres the machine icon in its circle, on the map and in the list', () => {
+    editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: false }]);
+    fixture.detectChanges();
+    const icons = [
+      el().querySelector<HTMLElement>('.cursor-grab.select-none mat-icon')!,
+      el().querySelector<HTMLElement>('[draggable="true"] mat-icon')!,
+    ];
+    for (const icon of icons) {
+      const box = icon.getBoundingClientRect();
+      const circle = icon.parentElement!.getBoundingClientRect();
+      const glyph = parseFloat(getComputedStyle(icon).fontSize);
+      expect([box.width, box.height]).toEqual([glyph, glyph]); // the glyph fills its box...
+      expect(box.left + box.width / 2).toBeCloseTo(circle.left + circle.width / 2, 1); // ...and the box is centred
+      expect(box.top + box.height / 2).toBeCloseTo(circle.top + circle.height / 2, 1);
+    }
+  });
+
   describe('Local layout copies', () => {
     const copyOf = (type: FloorPlanEquipment, copy: number, floorPlanId: number, x: number, y: number): FloorPlanEquipment => ({
       ...type, id: -(type.id * 1000 + copy), typeId: type.id, copy, name: `${type.name} #${copy}`,

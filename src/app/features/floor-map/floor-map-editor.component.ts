@@ -400,7 +400,8 @@ interface CanvasEquipment extends FloorPlanEquipment {
                             [style.outline-offset.px]="3"
                             [attr.data-testid]="selectedId() === eq.id ? 'selected-copy' : null"
                           >
-                            <mat-icon class="!text-base"
+                            <!-- Box as big as the glyph: a mat-icon stays 24 px with its glyph at the left, so a smaller font sits off centre -->
+                            <mat-icon style="font-size: 16px; width: 16px; height: 16px"
                               >fitness_center</mat-icon
                             >
                           </div>
@@ -532,7 +533,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                           [class.bg-red-500]="eq.status === 'In Use'"
                           [class.bg-orange-500]="eq.status === 'Reserved'"
                         >
-                          <mat-icon class="!text-xs">fitness_center</mat-icon>
+                          <mat-icon style="font-size: 12px; width: 12px; height: 12px">fitness_center</mat-icon>
                         </div>
                         <div class="flex-1 min-w-0">
                           <div

@@ -215,6 +215,7 @@ Testing guide: `docs/MAP_PLACEMENT_TESTING.md`
 - **Lazy loading**: feature routes use `loadComponent` / `loadChildren`
 - **No `any` types** — all API responses typed in `core/models/`
 - **Naming**: `equipment-list.component.ts`, `equipment.service.ts`
+- **Smaller `mat-icon`s**: set width and height along with the font size. The login logo and the Floor Map's machine icons do this with an inline style. A font size alone leaves Material's 24 px box with the glyph at its left, so the icon sits off centre in a circle.
 - **Tailwind vs Material**: Material injects its component styles after the global stylesheet, so a Tailwind class loses to a Material rule of the same specificity (e.g. `.mat-drawer { width: var(--mat-sidenav-container-width) }`, which is `auto` in indigo-pink). Use the `!` modifier, as in `!w-72` or `!py-4`. The shell's `!flex` on `mat-sidenav-content` (Material sets `display: block`) is what gives `<main>` the window's height: pages scroll inside `<main>` under a fixed top bar, and a full-height page like the Floor Map fits the window. Without it the Floor Map's map grew as tall as the unassigned list and Fit centred the floor off screen (`floor-map-in-shell.spec.ts`)
 
 ---

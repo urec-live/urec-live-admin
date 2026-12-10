@@ -34,6 +34,7 @@ describe('Floor map editor', () => {
   const el = (): HTMLElement => fixture.nativeElement;
   const saveButton = () =>
     Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Save changes'))!;
+  const undoButton = () => Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Undo'));
 
   beforeEach(async () => {
     service = jasmine.createSpyObj<FloorPlanService>('FloorPlanService', [
@@ -102,6 +103,7 @@ describe('Floor map editor', () => {
 
     expect(service.removeEquipmentFromFloor).toHaveBeenCalledOnceWith(7, 42);
     expect(editor.unassignedEquipment().map((e) => e.id)).toEqual([42]);
+    expect(undoButton()).toBeUndefined(); // Undo is for the local layout only
   });
 
   describe('Local layout copies', () => {
@@ -237,7 +239,65 @@ describe('Floor map editor', () => {
       drop(100, 100);
       const box = el().querySelector<HTMLInputElement>('input[aria-label="Search equipment"]')!;
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
       expect(names()).toEqual(['Squat Rack #2']);
+    });
+
+    describe('undo', () => {
+      beforeEach(() => {
+        service.getAll.and.returnValue(of([{ ...floor, equipment: [copyOf(rack, 2, 7, 100, 100)] }, level2]));
+        editor.loadData();
+        fixture.detectChanges();
+      });
+      // Drags the first copy from screen x 0 to `to`, then lets go at (upX, upY).
+      const drag = (to: number, upX = 0, upY = 0) => {
+        markers()[0].dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 0, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: to / 2, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: to, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { clientX: upX, clientY: upY }));
+        fixture.detectChanges();
+      };
+
+      it('steps back through adds, moves and removals with the button, Ctrl+Z or ⌘Z', () => {
+        expect(undoButton()!.disabled).toBeTrue();
+        drop(300, 300);
+        drag(50); // one step, however many mouse moves
+        key('Delete'); // the dragged copy is selected
+        expect(names()).toEqual(['Squat Rack #3']);
+        expect(undoButton()!.disabled).toBeFalse();
+
+        expect(key('z', { ctrlKey: true }).defaultPrevented).toBeTrue();
+        expect(names()).toEqual(['Squat Rack #2', 'Squat Rack #3']);
+        expect(editor.canvasEquipment()[0].canvasX).toBeCloseTo(150, 5);
+
+        expect(key('z', { metaKey: true }).defaultPrevented).toBeTrue();
+        expect(editor.canvasEquipment()[0].canvasX).toBe(100);
+
+        undoButton()!.click();
+        fixture.detectChanges();
+        expect(names()).toEqual(['Squat Rack #2']);
+        expect(editor.hasUnsavedChanges()).toBeFalse();
+        expect(undoButton()!.disabled).toBeTrue();
+        key('z', { ctrlKey: true }); // nothing left to undo
+        expect(names()).toEqual(['Squat Rack #2']);
+      });
+
+      it('brings back a copy dragged onto the catalog in one step, and starts afresh after Save', () => {
+        const sidebar = editor.sidebarRef!.nativeElement.getBoundingClientRect();
+        drag(10, sidebar.left + sidebar.width / 2, sidebar.top + sidebar.height / 2);
+        expect(names()).toEqual([]);
+        key('z', { ctrlKey: true });
+        expect(names()).toEqual(['Squat Rack #2']);
+        expect(editor.canvasEquipment()[0].canvasX).toBe(100);
+        expect(editor.hasUnsavedChanges()).toBeFalse();
+        expect(el().querySelector('[data-testid="selected-copy"]')).not.toBeNull(); // selected again, as before the drag
+
+        key('d', { ctrlKey: true });
+        saveButton().click();
+        fixture.detectChanges();
+        expect(service.updateEquipmentPositions).toHaveBeenCalled();
+        expect(undoButton()!.disabled).toBeTrue();
+      });
     });
   });
 

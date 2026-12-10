@@ -200,6 +200,7 @@ All routes except `/login` are wrapped in `ShellComponent` and protected by `Aut
 - Clicking a copy selects it (outlined). Ctrl/⌘+D then duplicates it, and Delete/Backspace removes it. The keys listen on `window`, not `document`, because `document:` pulls Angular's `resolveDocument` into the initial bundle (+50 bytes). They're ignored in inputs and while a dialog is open.
 - × or dragging a copy onto the catalog also removes it.
 - Removals wait for **Save changes** (`removedUnsaved`), which sends the floor's whole list as `{equipmentId: <machine>, copy}`.
+- **Undo** (toolbar), Ctrl+Z or ⌘Z step back through the floor's changes. Before each add, duplicate, removal or drag (one step per drag), `record()` keeps the floor, `removedUnsaved` and the selection. Changes replace the list and its items, so the stored list needs no copy. The history is cleared whenever a floor loads, including the reload after Save. There's no redo.
 
 Testing guide: `docs/MAP_PLACEMENT_TESTING.md`
 

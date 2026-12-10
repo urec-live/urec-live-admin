@@ -217,6 +217,18 @@ interface CanvasEquipment extends FloorPlanEquipment {
                   }
                 </div>
                 <div class="flex items-center gap-2">
+                  @if (localLayout()) {
+                    <button
+                      mat-stroked-button
+                      (click)="undo()"
+                      [disabled]="!history().length"
+                      matTooltip="Undo (Ctrl+Z, or ⌘Z on a Mac)"
+                      class="!rounded-lg !text-sm"
+                    >
+                      <mat-icon>undo</mat-icon>
+                      Undo
+                    </button>
+                  }
                   @if (hasUnsavedChanges()) {
                     <span class="text-xs text-amber-600 font-medium mr-2"
                       >● Unsaved changes</span
@@ -1010,6 +1022,7 @@ export class FloorMapEditorComponent implements OnInit {
     this.focusedId.set(null);
     this.layoutDirty.set(false);
     this.removedUnsaved.set(false);
+    this.history.set([]);
     this.selectedId.set(null);
     this.selectedFloor.set(floor);
     const v = this.view();
@@ -1209,6 +1222,7 @@ export class FloorMapEditorComponent implements OnInit {
    * (LocalLayoutStore.copyId), so a saved copy keeps its id after the reload.
    */
   private addCopy(type: FloorPlanEquipment, x: number, y: number) {
+    this.record();
     const typeId = type.typeId ?? type.id;
     const current = this.selectedFloor()!.id;
     const taken = new Set(
@@ -1235,11 +1249,35 @@ export class FloorMapEditorComponent implements OnInit {
     this.selectedId.set(copyEq.id);
   }
 
-  /** Takes a copy off the floor; the file changes on Save. */
-  private removeCopy(eq: CanvasEquipment) {
+  /** Takes a copy off the floor; the file changes on Save. `record: false` when a drag already recorded it. */
+  private removeCopy(eq: CanvasEquipment, record = true) {
+    if (record) this.record();
     this.canvasEquipment.update((list) => list.filter((e) => e.id !== eq.id));
     if (this.selectedId() === eq.id) this.selectedId.set(null);
     if (eq.floorX != null) this.removedUnsaved.set(true); // it was saved (new copies have no floorX)
+  }
+
+  /**
+   * Local layout: the floor as it was before each change (add, move, duplicate, remove), newest last.
+   * Cleared whenever a floor loads, which includes the reload after Save and discarding changes.
+   */
+  history = signal<{ equipment: CanvasEquipment[]; removed: boolean; selected: number | null }[]>([]);
+
+  /** Remembers the floor before a change. Changes replace the list and its items, so no copying is needed. */
+  private record() {
+    const step = { equipment: this.canvasEquipment(), removed: this.removedUnsaved(), selected: this.selectedId() };
+    this.history.update((h) => [...h.slice(-99), step]);
+  }
+
+  /** Puts the floor (and the selection) back as before the last change; undoing everything leaves nothing unsaved. */
+  undo() {
+    const h = this.history();
+    const last = h[h.length - 1];
+    if (!last) return;
+    this.history.set(h.slice(0, -1));
+    this.canvasEquipment.set(last.equipment);
+    this.removedUnsaved.set(last.removed);
+    this.selectedId.set(last.selected);
   }
 
   @HostListener('window:keydown', ['$event']) onKey(event: KeyboardEvent) {
@@ -1249,6 +1287,10 @@ export class FloorMapEditorComponent implements OnInit {
       this.stamp.set(null);
       this.selectedId.set(null);
       return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      return this.undo();
     }
     const eq = this.canvasEquipment().find((e) => e.id === this.selectedId());
     if (!eq) return;
@@ -1278,6 +1320,7 @@ export class FloorMapEditorComponent implements OnInit {
 
     const onMove = (e: MouseEvent) => {
       if (!this.activeDragEq) return;
+      if (!this.moved && this.localLayout()) this.record(); // one undo step per drag
       this.moved = true;
       const newX = (e.clientX - rect.left) / zoom + v.x - this.dragOffsetX;
       const newY = (e.clientY - rect.top) / zoom + v.y - this.dragOffsetY;
@@ -1301,7 +1344,7 @@ export class FloorMapEditorComponent implements OnInit {
       const r = this.sidebarRef?.nativeElement.getBoundingClientRect();
       const moved = this.canvasEquipment().find((item) => item.id === eq.id);
       if (this.localLayout() && r && moved && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
-        this.removeCopy(moved);
+        this.removeCopy(moved, false); // the drag's first move recorded where it was, so one undo puts it back
     };
 
     document.addEventListener('mousemove', onMove);

@@ -9,6 +9,7 @@ import { EquipmentIssueService } from '../../core/services/equipment-issue.servi
 import { EquipmentIssueStore } from '../../core/services/equipment-issue-store.service';
 import { HelpRequestStore } from '../../core/services/help-request-store.service';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
+import { EquipmentService } from '../../core/services/equipment.service';
 import { FloorPlan, FloorPlanEquipment } from '../../core/models/floor-plan.model';
 import { ShellComponent } from '../../shared/components/shell/shell.component';
 import { FloorMapEditorComponent } from './floor-map-editor.component';
@@ -40,6 +41,7 @@ describe('Floor map in the dashboard', () => {
         provideRouter([{ path: 'floor-map', component: FloorMapEditorComponent }]),
         provideNoopAnimations(),
         { provide: FloorPlanService, useValue: service },
+        { provide: EquipmentService, useValue: jasmine.createSpyObj('EquipmentService', ['create']) },
         { provide: EquipmentIssueStore, useValue: jasmine.createSpyObj('EquipmentIssueStore', ['start', 'stop']) },
         {
           provide: ChatReportStore,

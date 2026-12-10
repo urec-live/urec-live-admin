@@ -42,6 +42,7 @@ Automated: `floor-plan.service.spec.ts` checks a save sends the floor's copies a
 - "Copies": numbered copies from a catalog that doesn't shrink, saved as machine + number. Stamp mode lasts until Esc and doesn't fire after a pan. Ctrl+D, Delete, × and dragging back to the catalog all work. Removals are saved on Save, as the floor's whole list. Keys are ignored while typing.
 - "undo": the button, Ctrl+Z and ⌘Z step back through adds, moves and removals. A drag is one step, and a drag onto the catalog comes back in one undo, selected. Undoing everything leaves nothing unsaved, and a save starts a fresh history.
 - "drafts": the first change writes the floor's draft, and Save sends it and deletes it. A new editor (a reload) resumes it, ready to save. Switching floors keeps each floor's draft without asking, and a new copy's number skips numbers in other floors' drafts. **Discard** asks, then deletes the draft and shows the database's copies. Undoing to the saved state deletes the draft. A failed save shows the backend's reason and keeps the draft.
+- "Add type": **Add type** opens the Equipment page's form, creates the machine and reloads only the catalog, so the floor's unsaved copies stay. Cancelling adds nothing, and a failed create says so.
 
 Manual (`./runall.sh --map-demo`, admin signed in as `mapadmin` / `MapDemo2026!`):
 
@@ -58,3 +59,4 @@ Manual (`./runall.sh --map-demo`, admin signed in as `mapadmin` / `MapDemo2026!`
 11. Undo back to the saved state: "Unsaved changes" goes away, and a reload restores nothing.
 12. App (`mapmember`), Equipment tab: one blue-grey marker per saved copy where you placed it, the copies by name ("#n") in the list, and no machine you didn't copy. Tap a copy, then **View equipment**: the page of the machine it copies. A workout's machine list shows the map button for a machine with copies, and the map opens on the floor of its first copy.
 13. Restart the backend: the saved copies are still there.
+14. Click **Add type** next to **Equipment catalog**, fill in a name and a new code, and click Save. Expect "<name> added to the catalog", the machine in the catalog, and any unsaved copies still on the floor. Drag it onto the floor: "<name> #1". A code that's already taken fails with "Failed to add equipment".

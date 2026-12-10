@@ -37,6 +37,11 @@ import {
   DragDropModule,
 } from '@angular/cdk/drag-drop';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
+import { EquipmentService } from '../../core/services/equipment.service';
+import {
+  EquipmentFormComponent,
+  EquipmentFormData,
+} from '../equipment/equipment-form/equipment-form.component';
 import {
   COPY_STATUS,
   FloorPlan,
@@ -490,14 +495,22 @@ const DRAFT_KEY = 'floorMap.draft.';
                       }
                     }
                     <div class="px-2 pt-2">
-                      <span
-                        class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
-                      >
-                        Equipment catalog
-                      </span>
-                      <span class="text-xs text-gray-400 ml-1"
-                        >({{ shownUnassigned().length }})</span
-                      >
+                      <div class="flex items-center justify-between">
+                        <span>
+                          <span
+                            class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
+                          >
+                            Equipment catalog
+                          </span>
+                          <span class="text-xs text-gray-400 ml-1"
+                            >({{ shownUnassigned().length }})</span
+                          >
+                        </span>
+                        <button mat-button color="primary" data-testid="add-type" (click)="addType()">
+                          <mat-icon>add</mat-icon>
+                          Add type
+                        </button>
+                      </div>
                       @if (stamp(); as type) {
                         <div class="text-xs text-amber-600 font-medium" data-testid="stamp-hint">
                           Click the floor to add {{ type.name }} · Esc to stop
@@ -700,6 +713,7 @@ export class FloorMapEditorComponent implements OnInit {
     }
   }
   private floorPlanService = inject(FloorPlanService);
+  private equipmentService = inject(EquipmentService);
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
   private destroyRef = inject(DestroyRef);
@@ -1008,6 +1022,26 @@ export class FloorMapEditorComponent implements OnInit {
         error: () => {
           this.loading.set(false);
         },
+      });
+  }
+
+  /** A new machine type, from the Equipment page's form. Only the catalog reloads, so the floor keeps its changes. */
+  addType() {
+    this.dialog
+      .open(EquipmentFormComponent, { data: {} as EquipmentFormData, width: '480px' })
+      .afterClosed()
+      .subscribe((form) => {
+        if (!form) return;
+        this.equipmentService
+          .create(form)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (eq) => {
+              this.snackBar.open(`${eq.name} added to the catalog`, undefined, { duration: 2000 });
+              this.loadUnassigned();
+            },
+            error: () => this.snackBar.open('Failed to add equipment', 'Dismiss', { duration: 3000 }),
+          });
       });
   }
 

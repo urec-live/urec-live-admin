@@ -4,6 +4,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { FloorMapEditorComponent } from './floor-map-editor.component';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
+import { EquipmentService } from '../../core/services/equipment.service';
+import { EquipmentFormComponent } from '../equipment/equipment-form/equipment-form.component';
 import { FloorPlan, FloorPlanEquipment } from '../../core/models/floor-plan.model';
 
 describe('Floor map editor', () => {
@@ -38,6 +40,7 @@ describe('Floor map editor', () => {
   const clearDrafts = () =>
     Object.keys(localStorage).filter((k) => k.startsWith('floorMap.draft.')).forEach((k) => localStorage.removeItem(k));
   let snackBar: jasmine.SpyObj<MatSnackBar>;
+  let equipment: jasmine.SpyObj<EquipmentService>;
 
   afterEach(clearDrafts);
   beforeEach(async () => {
@@ -49,9 +52,14 @@ describe('Floor map editor', () => {
     service.getUnassignedEquipment.and.returnValue(of([rack]));
     service.updateEquipmentPositions.and.returnValue(of(floor));
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    equipment = jasmine.createSpyObj<EquipmentService>('EquipmentService', ['create']);
     await TestBed.configureTestingModule({
       imports: [FloorMapEditorComponent],
-      providers: [provideNoopAnimations(), { provide: FloorPlanService, useValue: service }],
+      providers: [
+        provideNoopAnimations(),
+        { provide: FloorPlanService, useValue: service },
+        { provide: EquipmentService, useValue: equipment },
+      ],
     })
       // MatSnackBarModule provides its own MatSnackBar, so override it everywhere
       .overrideProvider(MatSnackBar, { useValue: snackBar })
@@ -390,6 +398,44 @@ describe('Floor map editor', () => {
         expect(draftNames(7)).toEqual(['Squat Rack #2']);
         expect(editor.hasUnsavedChanges()).toBeTrue();
       });
+    });
+  });
+
+  describe('Add type', () => {
+    const form = { name: 'Hip Thrust', code: 'HT1', status: 'Available' as const };
+    const catalog = () =>
+      Array.from(el().querySelectorAll('[draggable="true"] .truncate')).map((name) => name.textContent?.trim());
+    const addType = () => (el().querySelector('[data-testid="add-type"]') as HTMLButtonElement).click();
+
+    it('adds a machine from the Equipment form to the catalog, keeping the floor as it is', () => {
+      const open = spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(form) });
+      equipment.create.and.returnValue(of({ id: 9, ...form } as any));
+      service.getUnassignedEquipment.and.returnValue(of([rack, { ...rack, id: 9, code: 'HT1', name: 'Hip Thrust' }]));
+      (editor as any).addCopy(rack, 100, 100); // an unsaved change, which must survive
+      const floorLoads = service.getAll.calls.count();
+
+      addType();
+      fixture.detectChanges();
+
+      expect(open).toHaveBeenCalledWith(EquipmentFormComponent, jasmine.objectContaining({ data: {} }));
+      expect(equipment.create).toHaveBeenCalledWith(form);
+      expect(catalog()).toEqual(['Squat Rack', 'Hip Thrust']);
+      expect(snackBar.open).toHaveBeenCalledWith('Hip Thrust added to the catalog', undefined, { duration: 2000 });
+      expect(service.getAll.calls.count()).toBe(floorLoads);
+      expect(editor.canvasEquipment().map((e) => e.name)).toEqual(['Squat Rack #1']);
+    });
+
+    it('adds nothing when the form is cancelled, and says so when the save fails', () => {
+      const open = spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(undefined) });
+      addType();
+      expect(equipment.create).not.toHaveBeenCalled();
+
+      open.and.returnValue({ afterClosed: () => of(form) });
+      equipment.create.and.returnValue(throwError(() => new Error('409')));
+      addType();
+      fixture.detectChanges();
+      expect(snackBar.open).toHaveBeenCalledWith('Failed to add equipment', 'Dismiss', { duration: 3000 });
+      expect(catalog()).toEqual(['Squat Rack']);
     });
   });
 

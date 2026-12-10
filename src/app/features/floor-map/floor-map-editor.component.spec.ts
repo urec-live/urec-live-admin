@@ -242,4 +242,77 @@ describe('Floor map editor', () => {
       expect(editor.canvasEquipment()[0].isDirty).toBeTrue();
     });
   });
+
+  describe('search', () => {
+    const placed = (id: number, code: string, name: string, floorPlanId: number, x: number, y: number): FloorPlanEquipment => ({
+      ...rack, id, code, name, floorPlanId, floorX: x, floorY: y,
+    });
+    const bench = placed(50, 'BP1', 'Bench Press', 7, 600, 300);
+    const rower = placed(60, 'RW1', 'Rower', 8, 500, 300);
+    const level2: FloorPlan = { ...floor, id: 8, name: 'Level 2', floorNumber: 2, equipment: [rower] };
+    const viewport = () => editor.viewportRef!.nativeElement;
+    const box = () => el().querySelector<HTMLInputElement>('input[aria-label="Search equipment"]')!;
+    const type = (text: string) => {
+      box().value = text;
+      box().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const results = () =>
+      Array.from(el().querySelectorAll<HTMLButtonElement>('[data-testid="search-result"]'));
+    const unassigned = () =>
+      Array.from(el().querySelectorAll('[draggable="true"] .truncate')).map((name) => name.textContent?.trim());
+    // Floor point (fx, fy) is drawn at the middle of the viewport, close up, with its name showing.
+    const expectFocusedOn = (fx: number, fy: number, name: string) => {
+      fixture.detectChanges();
+      expect(editor.zoom()).toBeGreaterThanOrEqual(1.5);
+      expect(editor.pan().x + fx * editor.zoom()).toBeCloseTo(viewport().clientWidth / 2, 5);
+      expect(editor.pan().y + fy * editor.zoom()).toBeCloseTo(viewport().clientHeight / 2, 5);
+      expect(el().querySelector('[data-testid="found-equipment"]')!.textContent).toContain(name);
+    };
+    const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
+
+    beforeEach(async () => {
+      service.getAll.and.returnValue(of([{ ...floor, equipment: [bench] }, level2]));
+      editor.loadData();
+      fixture.nativeElement.style.display = 'block';
+      fixture.nativeElement.style.height = '700px';
+      fixture.detectChanges();
+      await nextFrame(); // the first floor's fit
+      editor.fit();
+    });
+
+    it('filters the unassigned list by name or code, and lists matches already on a floor', () => {
+      expect(unassigned()).toEqual(['Squat Rack']);
+      expect(results()).toEqual([]);
+
+      type('row');
+      expect(results().map((b) => b.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['place Rower RW1 · Level 2']);
+      expect(unassigned()).toEqual([]);
+      expect(el().textContent).toContain('No unassigned equipment matches');
+
+      type('sq1');
+      expect(results()).toEqual([]);
+      expect(el().textContent).toContain('None placed yet');
+      expect(unassigned()).toEqual(['Squat Rack']);
+    });
+
+    it('shows a machine on this floor close up when its result is clicked', () => {
+      type('bench');
+      results()[0].click();
+      expectFocusedOn(600, 300, 'Bench Press');
+
+      type('');
+      expect(el().querySelector('[data-testid="found-equipment"]')).toBeNull();
+    });
+
+    it('switches to the floor of the first match on Enter, then shows the machine close up', async () => {
+      type('rw1');
+      box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+      expect(editor.selectedFloor()!.id).toBe(8);
+
+      await nextFrame(); // the new floor's fit, then the close-up
+      expectFocusedOn(500, 300, 'Rower');
+    });
+  });
 });

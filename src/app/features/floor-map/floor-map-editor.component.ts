@@ -370,6 +370,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                         <div class="relative">
                           <div
                             class="w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-md transition-transform group-hover:scale-110"
+                            [class.animate-pulse]="focusedId() === eq.id"
                             [class.bg-green-500]="eq.status === 'Available'"
                             [class.bg-red-500]="eq.status === 'In Use'"
                             [class.bg-orange-500]="eq.status === 'Reserved'"
@@ -381,10 +382,13 @@ interface CanvasEquipment extends FloorPlanEquipment {
                               >fitness_center</mat-icon
                             >
                           </div>
+                          <!-- The name shows on hover, and stays shown on the machine a search jumped to -->
                           <div
                             class="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap
                                       bg-gray-800 text-white text-[10px] px-1.5 py-0.5 rounded
-                                      opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                                      group-hover:opacity-100 transition-opacity pointer-events-none"
+                            [class.opacity-0]="focusedId() !== eq.id"
+                            [attr.data-testid]="focusedId() === eq.id ? 'found-equipment' : null"
                           >
                             {{ eq.name }}
                           </div>
@@ -425,17 +429,62 @@ interface CanvasEquipment extends FloorPlanEquipment {
                   class="w-64 border-l border-gray-200 bg-white flex flex-col"
                 >
                   <div class="p-3 border-b border-gray-200">
-                    <span
-                      class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
-                    >
-                      Unassigned Equipment
-                    </span>
-                    <span class="text-xs text-gray-400 ml-1"
-                      >({{ unassignedEquipment().length }})</span
-                    >
+                    <input
+                      type="search"
+                      class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg"
+                      placeholder="Search equipment"
+                      aria-label="Search equipment"
+                      [ngModel]="query()"
+                      (ngModelChange)="search($event)"
+                      (keydown.enter)="focusFirstMatch()"
+                    />
                   </div>
                   <div class="flex-1 overflow-y-auto p-2 space-y-1">
-                    @for (eq of unassignedEquipment(); track eq.id) {
+                    <!-- Searching: machines already on a floor come first; clicking one shows it on the map -->
+                    @if (query().trim()) {
+                      <div class="px-2 pt-2">
+                        <span
+                          class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
+                          >On the map</span
+                        >
+                        <span class="text-xs text-gray-400 ml-1"
+                          >({{ placedMatches().length }})</span
+                        >
+                      </div>
+                      @for (match of placedMatches(); track match.eq.id) {
+                        <button
+                          type="button"
+                          class="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50
+                                 hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200"
+                          data-testid="search-result"
+                          (click)="focusEquipment(match.eq, match.floor)"
+                        >
+                          <mat-icon class="!text-base text-gray-500">place</mat-icon>
+                          <div class="flex-1 min-w-0">
+                            <div class="text-sm font-medium text-gray-800 truncate">
+                              {{ match.eq.name }}
+                            </div>
+                            <div class="text-[10px] text-gray-400">
+                              {{ match.eq.code }} · {{ match.floor.name }}
+                            </div>
+                          </div>
+                        </button>
+                      }
+                      @if (placedMatches().length === 0) {
+                        <div class="px-2 text-xs text-gray-400">None placed yet</div>
+                      }
+                    }
+                    <div class="px-2 pt-2">
+                      <span
+                        class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
+                      >
+                        Unassigned Equipment
+                      </span>
+                      <span class="text-xs text-gray-400 ml-1"
+                        >({{ shownUnassigned().length }})</span
+                      >
+                    </div>
+                    @for (eq of shownUnassigned(); track eq.id) {
                       <div
                         class="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 cursor-grab
                                hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200"
@@ -466,6 +515,8 @@ interface CanvasEquipment extends FloorPlanEquipment {
                       <div class="text-center py-6 text-gray-400 text-xs">
                         All equipment assigned to floors
                       </div>
+                    } @else if (shownUnassigned().length === 0) {
+                      <div class="px-2 text-xs text-gray-400">No unassigned equipment matches</div>
                     }
                   </div>
                 </div>
@@ -765,7 +816,65 @@ export class FloorMapEditorComponent implements OnInit {
 
   /** After the next render, once the viewport for this floor is on screen. */
   private fitSoon() {
-    requestAnimationFrame(() => this.fit());
+    requestAnimationFrame(() => {
+      this.fit();
+      if (this.pendingFocus !== null) this.centerOn(this.pendingFocus);
+      this.pendingFocus = null;
+    });
+  }
+
+  // --- Search: find a machine to place, or jump to one already on a floor ---
+
+  query = signal('');
+  /** The machine a search last jumped to: its marker pulses and shows its name. */
+  focusedId = signal<number | null>(null);
+  private pendingFocus: number | null = null;
+
+  private matchesQuery(eq: FloorPlanEquipment) {
+    const q = this.query().trim().toLowerCase();
+    return !q || [eq.name, eq.code].some((text) => text?.toLowerCase().includes(q));
+  }
+
+  shownUnassigned = computed(() =>
+    this.unassignedEquipment().filter((eq) => this.matchesQuery(eq)),
+  );
+
+  /** Matching machines on every floor (this floor as it is being edited, unsaved moves included). */
+  placedMatches = computed(() => {
+    if (!this.query().trim()) return [];
+    const current = this.selectedFloor()?.id;
+    return this.floors().flatMap((floor) =>
+      (floor.id === current ? this.canvasEquipment() : floor.equipment)
+        .filter((eq) => this.matchesQuery(eq))
+        .map((eq) => ({ eq, floor })),
+    );
+  });
+
+  search(text: string) {
+    this.query.set(text);
+    if (!text.trim()) this.focusedId.set(null);
+  }
+
+  focusFirstMatch() {
+    const first = this.placedMatches()[0];
+    if (first) this.focusEquipment(first.eq, first.floor);
+  }
+
+  /** Shows the machine close up in the middle of the map, switching to its floor first. */
+  focusEquipment(eq: FloorPlanEquipment, floor: FloorPlan) {
+    if (floor.id === this.selectedFloor()?.id) return this.centerOn(eq.id);
+    this.pendingFocus = eq.id; // the fit after the floor switch centres on it
+    this.selectFloor(floor);
+  }
+
+  private centerOn(id: number) {
+    const eq = this.canvasEquipment().find((e) => e.id === id);
+    const box = this.viewportRef?.nativeElement;
+    if (!eq || !box) return;
+    const z = Math.max(this.zoom(), 1.5); // close enough to see which room it's in
+    this.zoom.set(z);
+    this.setPan(box.clientWidth / 2 - eq.canvasX * z, box.clientHeight / 2 - eq.canvasY * z);
+    this.focusedId.set(id);
   }
 
   ngOnInit() {
@@ -829,6 +938,7 @@ export class FloorMapEditorComponent implements OnInit {
   private applyFloor(floor: FloorPlan) {
     // A reload after saving re-applies the same floor; keep the admin's zoom then.
     if (floor.id !== this.selectedFloor()?.id) this.fitSoon();
+    this.focusedId.set(null);
     this.layoutDirty.set(false);
     this.selectedFloor.set(floor);
     this.canvasEquipment.set(

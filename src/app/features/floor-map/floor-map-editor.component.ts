@@ -689,13 +689,27 @@ export class FloorMapEditorComponent implements OnInit {
   // Not the number pipe: its locale code lands in the shared initial chunk (bundle budget).
   zoomPercent = computed(() => Math.round(this.zoom() * 100));
 
-  /** Scales by `factor` (between 10% and 400%) keeping the viewport point (x, y) still. */
+  /** Scales by `factor` (from Fit up to 400%) keeping the viewport point (x, y) still. */
   zoomAt(factor: number, x: number, y: number) {
     const z = this.zoom();
-    const next = Math.min(4, Math.max(0.1, z * factor));
+    // Never smaller than Fit, so zooming out always ends with the whole floor in view.
+    const next = Math.min(4, Math.max(Math.min(this.fitZoom() || 0.1, 4), z * factor));
     const p = this.pan();
     this.zoom.set(next);
-    this.pan.set({ x: x - ((x - p.x) * next) / z, y: y - ((y - p.y) * next) / z });
+    this.setPan(x - ((x - p.x) * next) / z, y - ((y - p.y) * next) / z);
+  }
+
+  /** Moves the canvas without losing it: a side bigger than the viewport keeps covering it, a smaller one stays inside. */
+  private setPan(x: number, y: number) {
+    const floor = this.selectedFloor();
+    const box = this.viewportRef?.nativeElement;
+    if (!floor || !box?.clientWidth || !box.clientHeight) return this.pan.set({ x, y });
+    const keep = (p: number, room: number) => Math.min(Math.max(p, Math.min(0, room)), Math.max(0, room));
+    const z = this.zoom();
+    this.pan.set({
+      x: keep(x, box.clientWidth - floor.width * z),
+      y: keep(y, box.clientHeight - floor.height * z),
+    });
   }
 
   zoomButton(factor: number) {
@@ -719,8 +733,7 @@ export class FloorMapEditorComponent implements OnInit {
     if (event.button !== 0) return;
     event.preventDefault(); // don't select the room labels while dragging
     const start = { x: event.clientX - this.pan().x, y: event.clientY - this.pan().y };
-    const onMove = (e: MouseEvent) =>
-      this.pan.set({ x: e.clientX - start.x, y: e.clientY - start.y });
+    const onMove = (e: MouseEvent) => this.setPan(e.clientX - start.x, e.clientY - start.y);
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
@@ -731,15 +744,23 @@ export class FloorMapEditorComponent implements OnInit {
 
   /** Shows the whole floor, centred. Does nothing while the viewport is hidden (Rooms & places). */
   fit() {
-    const floor = this.selectedFloor();
-    const box = this.viewportRef?.nativeElement;
-    if (!floor || !box?.clientWidth || !box.clientHeight) return;
-    const z = Math.min(box.clientWidth / floor.width, box.clientHeight / floor.height) * 0.95;
+    const z = this.fitZoom();
+    if (!z) return;
+    const box = this.viewportRef!.nativeElement;
+    const floor = this.selectedFloor()!;
     this.zoom.set(z);
     this.pan.set({
       x: (box.clientWidth - floor.width * z) / 2,
       y: (box.clientHeight - floor.height * z) / 2,
     });
+  }
+
+  /** The zoom that shows the whole floor with a small margin, or 0 while the viewport is hidden. */
+  private fitZoom() {
+    const floor = this.selectedFloor();
+    const box = this.viewportRef?.nativeElement;
+    if (!floor || !box?.clientWidth || !box.clientHeight) return 0;
+    return Math.min(box.clientWidth / floor.width, box.clientHeight / floor.height) * 0.95;
   }
 
   /** After the next render, once the viewport for this floor is on screen. */

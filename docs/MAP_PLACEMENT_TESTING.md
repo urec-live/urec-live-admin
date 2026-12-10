@@ -24,7 +24,7 @@ npx ng test --watch=false --browsers=ChromeHeadless
 
 1. Delete `~/.urec-live/map-demo.mv.db`, then `./runall.sh --map-demo` from the workspace root, and start the admin.
 2. Admin: sign in as `mapadmin` / `MapDemo2026!`, open **Floor Map**. Expect Level 1, 3, 4 and 5 with named rooms and 160 machines under **Unassigned Equipment**.
-3. On Level 1 the whole floor shows (fitted). Zoom with the mouse wheel or a trackpad pinch: the map zooms toward the cursor and the page doesn't scroll. Drag the grey/white background to move around. **−**, **+** and **Fit** in the toolbar work too, and the % between them changes. Zoom in on **Fitness**, drag a machine there, then click **Save changes**. Expect "Changes saved"; reload the page and it's still there.
+3. On Level 1 the whole floor shows (fitted). Zoom with the mouse wheel or a trackpad pinch: the map zooms toward the cursor and the page doesn't scroll. Drag the grey/white background to move around. Zoom all the way in over the grey corner, then all the way out, and drag hard in every direction: the floor never leaves the screen, and zooming out stops when the whole floor fits. **−**, **+** and **Fit** in the toolbar work too, and the % between them changes. Zoom in on **Fitness**, drag a machine there, then click **Save changes**. Expect "Changes saved"; reload the page and it's still there.
 4. App (emulator, with `EXPO_PUBLIC_MAPBOX_TOKEN`): sign in as `mapmember`, open the Equipment tab (or leave and reopen it). Expect that machine on Level 1 where you dropped it.
 5. App: open that machine, **Report a problem** → **Moved — not where the map shows**, write where it is, send. Admin **Equipment Issues** shows it with a **Moved** chip.
 

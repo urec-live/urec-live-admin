@@ -162,7 +162,9 @@ describe('Floor map editor', () => {
       expect(editor.zoom()).toBeLessThan(before);
     });
 
-    it('zooms with the + and − buttons, between 10% and 400%', () => {
+    it('zooms with the + and − buttons, between Fit and 400%', () => {
+      editor.fit();
+      const fitted = editor.zoom();
       editor.zoom.set(1);
       const button = (label: string) => el().querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
       button('Zoom in').click();
@@ -174,16 +176,58 @@ describe('Floor map editor', () => {
       for (let i = 0; i < 30; i++) button('Zoom in').click();
       expect(editor.zoom()).toBe(4);
       for (let i = 0; i < 60; i++) button('Zoom out').click();
-      expect(editor.zoom()).toBe(0.1);
+      expect(editor.zoom()).toBeCloseTo(fitted, 5);
+    });
+
+    it('keeps the floor on screen however far it is zoomed or dragged', () => {
+      editor.fit();
+      const fitted = editor.zoom();
+      const { clientWidth: w, clientHeight: h } = viewport();
+      const wheel = (x: number, y: number, deltaY: number) => {
+        for (let i = 0; i < 20; i++) viewport().dispatchEvent(new WheelEvent('wheel', { ...at(x, y), deltaY, cancelable: true }));
+      };
+      const drag = (dx: number, dy: number) => {
+        viewport().dispatchEvent(new MouseEvent('mousedown', { ...at(w / 2, h / 2), button: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', at(w / 2 + dx, h / 2 + dy)));
+        document.dispatchEvent(new MouseEvent('mouseup', at(w / 2 + dx, h / 2 + dy)));
+      };
+      const coversViewport = () => {
+        const [left, top] = screen(0, 0);
+        const [right, bottom] = screen(1000, 600);
+        expect(left).toBeLessThanOrEqual(0.001);
+        expect(top).toBeLessThanOrEqual(0.001);
+        expect(right).toBeGreaterThanOrEqual(w - 0.001);
+        expect(bottom).toBeGreaterThanOrEqual(h - 0.001);
+      };
+
+      // Zooming in over the grey corner used to push the floor off screen.
+      wheel(2, 2, -300);
+      expect(editor.zoom()).toBe(4);
+      coversViewport();
+      drag(5000, 5000);
+      coversViewport();
+      drag(-9000, -9000);
+      coversViewport();
+
+      // Zooming out stops at Fit, with the whole floor inside the viewport.
+      wheel(w - 2, h - 2, 300);
+      expect(editor.zoom()).toBeCloseTo(fitted, 5);
+      drag(-5000, 5000);
+      const [left, top] = screen(0, 0);
+      const [right, bottom] = screen(1000, 600);
+      expect(left).toBeGreaterThanOrEqual(-0.001);
+      expect(top).toBeGreaterThanOrEqual(-0.001);
+      expect(right).toBeLessThanOrEqual(w + 0.001);
+      expect(bottom).toBeLessThanOrEqual(h + 0.001);
     });
 
     it('pans when the background is dragged, but drags a machine when a machine is', () => {
       editor.zoom.set(2);
-      editor.pan.set({ x: 10, y: 10 });
+      editor.pan.set({ x: -300, y: -300 });
       viewport().dispatchEvent(new MouseEvent('mousedown', { ...at(50, 50), button: 0 }));
       document.dispatchEvent(new MouseEvent('mousemove', at(110, 90)));
       document.dispatchEvent(new MouseEvent('mouseup', at(110, 90)));
-      expect(editor.pan()).toEqual({ x: 70, y: 50 });
+      expect(editor.pan()).toEqual({ x: -240, y: -260 });
 
       // A placed machine: dragging it 60 screen px at 200% moves it 30 floor px, and the map stays put.
       editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: false }]);
@@ -193,7 +237,7 @@ describe('Floor map editor', () => {
       marker.dispatchEvent(new MouseEvent('mousedown', { ...at(mx, my), button: 0 }));
       document.dispatchEvent(new MouseEvent('mousemove', at(mx + 60, my)));
       document.dispatchEvent(new MouseEvent('mouseup', at(mx + 60, my)));
-      expect(editor.pan()).toEqual({ x: 70, y: 50 });
+      expect(editor.pan()).toEqual({ x: -240, y: -260 });
       expect(editor.canvasEquipment()[0].canvasX).toBeCloseTo(130, 5);
       expect(editor.canvasEquipment()[0].isDirty).toBeTrue();
     });

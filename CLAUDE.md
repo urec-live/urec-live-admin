@@ -206,7 +206,7 @@ All routes except `/login` are wrapped in `ShellComponent` and protected by `Aut
 - **Lazy loading**: feature routes use `loadComponent` / `loadChildren`
 - **No `any` types** — all API responses typed in `core/models/`
 - **Naming**: `equipment-list.component.ts`, `equipment.service.ts`
-- **Tailwind vs Material**: Material injects its component styles after the global stylesheet, so a Tailwind class loses to a Material rule of the same specificity (e.g. `.mat-drawer { width: var(--mat-sidenav-container-width) }`, which is `auto` in indigo-pink). Use the `!` modifier, as in `!w-72` or `!py-4`
+- **Tailwind vs Material**: Material injects its component styles after the global stylesheet, so a Tailwind class loses to a Material rule of the same specificity (e.g. `.mat-drawer { width: var(--mat-sidenav-container-width) }`, which is `auto` in indigo-pink). Use the `!` modifier, as in `!w-72` or `!py-4`. The shell's `!flex` on `mat-sidenav-content` (Material sets `display: block`) is what gives `<main>` the window's height: pages scroll inside `<main>` under a fixed top bar, and a full-height page like the Floor Map fits the window. Without it the Floor Map's map grew as tall as the unassigned list and Fit centred the floor off screen (`floor-map-in-shell.spec.ts`)
 
 ---
 

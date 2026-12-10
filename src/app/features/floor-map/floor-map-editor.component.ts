@@ -42,6 +42,7 @@ import {
 } from '@angular/cdk/drag-drop';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
 import {
+  COPY_STATUS,
   FloorPlan,
   FloorPlanEquipment,
   EquipmentPosition,
@@ -268,8 +269,10 @@ interface CanvasEquipment extends FloorPlanEquipment {
                 <div
                   class="flex-1 relative overflow-hidden bg-gray-100 cursor-grab"
                   #canvasContainer
+                  [style.cursor]="stamp() ? 'crosshair' : null"
                   (wheel)="onWheel($event)"
                   (mousedown)="startPan($event)"
+                  (click)="onCanvasClick($event)"
                 >
                   <div
                     class="absolute bg-white border-2 border-dashed border-gray-300 rounded-xl"
@@ -368,6 +371,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                         [style.left.px]="eq.canvasX - view().x - 20"
                         [style.top.px]="eq.canvasY - view().y - 20"
                         (mousedown)="startDragOnCanvas($event, eq)"
+                        (click)="$event.stopPropagation()"
                       >
                         <div class="relative">
                           <div
@@ -379,6 +383,10 @@ interface CanvasEquipment extends FloorPlanEquipment {
                             [class.bg-gray-500]="eq.status === 'Out of Order'"
                             [class.ring-2]="eq.isDirty"
                             [class.ring-amber-400]="eq.isDirty"
+                            [style.background-color]="eq.copy ? '#57718B' : null"
+                            [style.outline]="selectedId() === eq.id ? '3px solid #4F46E5' : null"
+                            [style.outline-offset.px]="3"
+                            [attr.data-testid]="selectedId() === eq.id ? 'selected-copy' : null"
                           >
                             <mat-icon class="!text-base"
                               >fitness_center</mat-icon
@@ -429,6 +437,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                 <!-- Equipment sidebar (right) -->
                 <div
                   class="w-64 border-l border-gray-200 bg-white flex flex-col"
+                  #sidebar
                 >
                   <div class="p-3 border-b border-gray-200">
                     <input
@@ -480,18 +489,30 @@ interface CanvasEquipment extends FloorPlanEquipment {
                       <span
                         class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
                       >
-                        Unassigned Equipment
+                        {{ localLayout() ? 'Equipment catalog' : 'Unassigned Equipment' }}
                       </span>
                       <span class="text-xs text-gray-400 ml-1"
                         >({{ shownUnassigned().length }})</span
                       >
+                      @if (stamp(); as type) {
+                        <div class="text-xs text-amber-600 font-medium" data-testid="stamp-hint">
+                          Click the floor to add {{ type.name }} · Esc to stop
+                        </div>
+                      } @else if (localLayout()) {
+                        <div class="text-[10px] text-gray-400">
+                          Drag onto the floor, or click to add copies one click at a time.
+                          Select a copy: Delete removes it, Ctrl+D duplicates it, or drag it back here.
+                        </div>
+                      }
                     </div>
                     @for (eq of shownUnassigned(); track eq.id) {
                       <div
                         class="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 cursor-grab
                                hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200"
                         draggable="true"
+                        [class.bg-indigo-100]="stamp()?.id === eq.id"
                         (dragstart)="onSidebarDragStart($event, eq)"
+                        (click)="toggleStamp(eq)"
                       >
                         <div
                           class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px]"
@@ -764,12 +785,16 @@ export class FloorMapEditorComponent implements OnInit {
     return `${v.x} ${v.y} ${v.width} ${v.height}`;
   });
 
+  /** Local layout: a saved copy was removed, so the floor needs saving even with nothing else changed. */
+  removedUnsaved = signal(false);
+
   hasUnsavedChanges = computed(() => {
-    return this.canvasEquipment().some((e) => e.isDirty);
+    return this.removedUnsaved() || this.canvasEquipment().some((e) => e.isDirty);
   });
 
   @ViewChild('canvas') canvasRef!: ElementRef<HTMLDivElement>;
   @ViewChild('canvasContainer') viewportRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('sidebar') sidebarRef?: ElementRef<HTMLDivElement>;
 
   // --- Zoom and pan (the canvas is scaled by `zoom`, then moved by `pan` inside the viewport) ---
 
@@ -823,7 +848,11 @@ export class FloorMapEditorComponent implements OnInit {
     if (event.button !== 0) return;
     event.preventDefault(); // don't select the room labels while dragging
     const start = { x: event.clientX - this.pan().x, y: event.clientY - this.pan().y };
-    const onMove = (e: MouseEvent) => this.setPan(e.clientX - start.x, e.clientY - start.y);
+    this.moved = false;
+    const onMove = (e: MouseEvent) => {
+      this.moved ||= Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 3;
+      this.setPan(e.clientX - start.x, e.clientY - start.y);
+    };
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
@@ -980,6 +1009,8 @@ export class FloorMapEditorComponent implements OnInit {
     if (floor.id !== this.selectedFloor()?.id) this.fitSoon();
     this.focusedId.set(null);
     this.layoutDirty.set(false);
+    this.removedUnsaved.set(false);
+    this.selectedId.set(null);
     this.selectedFloor.set(floor);
     const v = this.view();
     this.canvasEquipment.set(
@@ -1114,16 +1145,13 @@ export class FloorMapEditorComponent implements OnInit {
     event.preventDefault();
     if (!this.draggingEquipment || !this.canvasRef) return;
 
-    const rect = this.canvasRef.nativeElement.getBoundingClientRect();
-    const v = this.view();
-    const x = (event.clientX - rect.left) / this.zoom() + v.x;
-    const y = (event.clientY - rect.top) / this.zoom() + v.y;
-
+    const { x, y } = this.floorPoint(event);
     const eq = this.draggingEquipment;
+    this.draggingEquipment = null;
+    if (this.localLayout()) return this.addCopy(eq, x, y);
     const newCanvasEq: CanvasEquipment = {
       ...eq,
-      canvasX: Math.max(v.x + 20, Math.min(x, v.x + v.width - 20)),
-      canvasY: Math.max(v.y + 20, Math.min(y, v.y + v.height - 20)),
+      ...this.clampToView(x, y),
       isDirty: true,
       floorPlanId: this.selectedFloor()!.id,
     };
@@ -1132,7 +1160,105 @@ export class FloorMapEditorComponent implements OnInit {
     this.unassignedEquipment.update((list) =>
       list.filter((e) => e.id !== eq.id),
     );
-    this.draggingEquipment = null;
+  }
+
+  /** The floor pixel under the pointer. */
+  private floorPoint(event: MouseEvent) {
+    const rect = this.canvasRef.nativeElement.getBoundingClientRect();
+    const v = this.view();
+    return {
+      x: (event.clientX - rect.left) / this.zoom() + v.x,
+      y: (event.clientY - rect.top) / this.zoom() + v.y,
+    };
+  }
+
+  /** Keeps a marker 20 px inside the shown part of the floor. */
+  private clampToView(x: number, y: number) {
+    const v = this.view();
+    return {
+      canvasX: Math.max(v.x + 20, Math.min(x, v.x + v.width - 20)),
+      canvasY: Math.max(v.y + 20, Math.min(y, v.y + v.height - 20)),
+    };
+  }
+
+  // --- Local layout: machines are a catalog, and the floor holds numbered copies of them ---
+
+  /** The catalog machine stamp mode adds on each click of the floor. */
+  stamp = signal<FloorPlanEquipment | null>(null);
+  /** The copy Delete and Ctrl+D act on. */
+  selectedId = signal<number | null>(null);
+  /** Whether the last pan or machine drag moved, so the click that ends it doesn't stamp. */
+  private moved = false;
+
+  toggleStamp(type: FloorPlanEquipment) {
+    if (!this.localLayout()) return;
+    this.stamp.set(this.stamp()?.id === type.id ? null : type);
+  }
+
+  onCanvasClick(event: MouseEvent) {
+    if (this.moved) return;
+    const type = this.stamp();
+    if (!type || !this.localLayout()) return this.selectedId.set(null);
+    const { x, y } = this.floorPoint(event);
+    this.addCopy(type, x, y);
+  }
+
+  /**
+   * Adds a copy of `type` (a catalog machine, or a copy to duplicate) at floor pixel (x, y), numbered
+   * with the smallest number that type has free on any floor, and selects it. Ids mirror the backend's
+   * (LocalLayoutStore.copyId), so a saved copy keeps its id after the reload.
+   */
+  private addCopy(type: FloorPlanEquipment, x: number, y: number) {
+    const typeId = type.typeId ?? type.id;
+    const current = this.selectedFloor()!.id;
+    const taken = new Set(
+      [...this.floors().filter((f) => f.id !== current).flatMap((f) => f.equipment), ...this.canvasEquipment()]
+        .filter((eq) => eq.typeId === typeId)
+        .map((eq) => eq.copy),
+    );
+    let copy = 1;
+    while (taken.has(copy)) copy++;
+    const copyEq: CanvasEquipment = {
+      ...type,
+      id: -(typeId * 1000 + copy),
+      typeId,
+      copy,
+      name: `${type.copy ? type.name.replace(/ #\d+$/, '') : type.name} #${copy}`,
+      status: COPY_STATUS,
+      floorX: null,
+      floorY: null,
+      floorPlanId: current,
+      ...this.clampToView(x, y),
+      isDirty: true,
+    };
+    this.canvasEquipment.update((list) => [...list, copyEq]);
+    this.selectedId.set(copyEq.id);
+  }
+
+  /** Takes a copy off the floor; the file changes on Save. */
+  private removeCopy(eq: CanvasEquipment) {
+    this.canvasEquipment.update((list) => list.filter((e) => e.id !== eq.id));
+    if (this.selectedId() === eq.id) this.selectedId.set(null);
+    if (eq.floorX != null) this.removedUnsaved.set(true); // it was saved (new copies have no floorX)
+  }
+
+  @HostListener('window:keydown', ['$event']) onKey(event: KeyboardEvent) {
+    if (!this.localLayout() || this.mode !== 'equipment' || this.dialog.openDialogs.length) return;
+    if ((event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (event.key === 'Escape') {
+      this.stamp.set(null);
+      this.selectedId.set(null);
+      return;
+    }
+    const eq = this.canvasEquipment().find((e) => e.id === this.selectedId());
+    if (!eq) return;
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      this.removeCopy(eq);
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
+      event.preventDefault(); // not the browser's bookmark shortcut
+      this.addCopy(eq, eq.canvasX + 30, eq.canvasY + 30);
+    }
   }
 
   // --- Drag existing equipment on canvas ---
@@ -1141,6 +1267,8 @@ export class FloorMapEditorComponent implements OnInit {
     event.preventDefault();
     event.stopPropagation(); // dragging a machine, not panning the map
     this.activeDragEq = eq;
+    this.moved = false;
+    if (this.localLayout()) this.selectedId.set(eq.id);
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
     const zoom = this.zoom();
@@ -1150,6 +1278,7 @@ export class FloorMapEditorComponent implements OnInit {
 
     const onMove = (e: MouseEvent) => {
       if (!this.activeDragEq) return;
+      this.moved = true;
       const newX = (e.clientX - rect.left) / zoom + v.x - this.dragOffsetX;
       const newY = (e.clientY - rect.top) / zoom + v.y - this.dragOffsetY;
       const clampedX = Math.max(v.x + 20, Math.min(newX, v.x + v.width - 20));
@@ -1164,10 +1293,15 @@ export class FloorMapEditorComponent implements OnInit {
       );
     };
 
-    const onUp = () => {
+    const onUp = (e: MouseEvent) => {
       this.activeDragEq = null;
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
+      // Local layout: dropping a copy back on the catalog takes it off the floor
+      const r = this.sidebarRef?.nativeElement.getBoundingClientRect();
+      const moved = this.canvasEquipment().find((item) => item.id === eq.id);
+      if (this.localLayout() && r && moved && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
+        this.removeCopy(moved);
     };
 
     document.addEventListener('mousemove', onMove);
@@ -1176,6 +1310,7 @@ export class FloorMapEditorComponent implements OnInit {
 
   removeFromFloor(eq: CanvasEquipment, event: Event) {
     event.stopPropagation();
+    if (this.localLayout()) return this.removeCopy(eq);
     this.canvasEquipment.update((list) => list.filter((e) => e.id !== eq.id));
     this.unassignedEquipment.update((list) => [
       ...list,
@@ -1197,11 +1332,13 @@ export class FloorMapEditorComponent implements OnInit {
 
     this.saving.set(true);
 
+    // Local layout: the floor's whole list of copies (so removed ones go), each as its type + number
     const positions: EquipmentPosition[] = this.canvasEquipment().map((eq) => ({
-      equipmentId: eq.id,
+      equipmentId: eq.typeId ?? eq.id,
       floorX: Math.round(eq.canvasX),
       floorY: Math.round(eq.canvasY),
       floorLabel: eq.floorLabel ?? undefined,
+      ...(eq.copy ? { copy: eq.copy } : {}),
     }));
 
     this.floorPlanService

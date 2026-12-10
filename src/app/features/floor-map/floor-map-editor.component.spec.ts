@@ -37,12 +37,13 @@ describe('Floor map editor', () => {
 
   beforeEach(async () => {
     service = jasmine.createSpyObj<FloorPlanService>('FloorPlanService', [
-      'getAll', 'getUnassignedEquipment', 'updateEquipmentPositions', 'setLocal',
+      'getAll', 'getUnassignedEquipment', 'updateEquipmentPositions', 'setLocal', 'removeEquipmentFromFloor',
     ], { local: signal(false) });
     service.setLocal.and.callFake((on: boolean) => service.local.set(on));
     service.getAll.and.returnValue(of([floor]));
     service.getUnassignedEquipment.and.returnValue(of([rack]));
     service.updateEquipmentPositions.and.returnValue(of(floor));
+    service.removeEquipmentFromFloor.and.returnValue(of(undefined));
     await TestBed.configureTestingModule({
       imports: [FloorMapEditorComponent],
       providers: [provideNoopAnimations(), { provide: FloorPlanService, useValue: service }],
@@ -88,6 +89,156 @@ describe('Floor map editor', () => {
       { equipmentId: 42, floorX: 480, floorY: 151, floorLabel: undefined },
     ]);
     expect(editor.hasUnsavedChanges()).toBeFalse();
+  });
+
+  it('puts a saved machine back in the unassigned list when × removes it from the database floor', () => {
+    editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, floorX: 100, floorY: 100, canvasX: 100, canvasY: 100, isDirty: false }]);
+    editor.unassignedEquipment.set([]);
+    fixture.detectChanges();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); // keys are for the local layout only
+    expect(editor.canvasEquipment().length).toBe(1);
+
+    el().querySelector<HTMLButtonElement>('.cursor-grab.select-none button')!.click();
+
+    expect(service.removeEquipmentFromFloor).toHaveBeenCalledOnceWith(7, 42);
+    expect(editor.unassignedEquipment().map((e) => e.id)).toEqual([42]);
+  });
+
+  describe('Local layout copies', () => {
+    const copyOf = (type: FloorPlanEquipment, copy: number, floorPlanId: number, x: number, y: number): FloorPlanEquipment => ({
+      ...type, id: -(type.id * 1000 + copy), typeId: type.id, copy, name: `${type.name} #${copy}`,
+      status: 'No live status', floorPlanId, floorX: x, floorY: y,
+    });
+    const level2: FloorPlan = { ...floor, id: 8, name: 'Level 2', floorNumber: 2, equipment: [copyOf(rack, 1, 8, 500, 300)] };
+    const names = () => editor.canvasEquipment().map((e) => e.name);
+    const catalog = () => Array.from(el().querySelectorAll<HTMLElement>('[draggable="true"]'));
+    const markers = () => Array.from(el().querySelectorAll<HTMLElement>('.cursor-grab.select-none'));
+    const canvas = () => editor.canvasRef.nativeElement.getBoundingClientRect();
+    // At 100% with no pan, floor pixel (x, y) is (x, y) from the canvas's corner.
+    const drop = (x: number, y: number) => {
+      editor.onSidebarDragStart({ dataTransfer: null } as DragEvent, rack);
+      editor.onCanvasDrop({ preventDefault: () => {}, clientX: canvas().left + x, clientY: canvas().top + y } as DragEvent);
+      fixture.detectChanges();
+    };
+    const clickFloor = (x: number, y: number) => {
+      editor.canvasRef.nativeElement.dispatchEvent(
+        new MouseEvent('click', { clientX: canvas().left + x, clientY: canvas().top + y, bubbles: true }));
+      fixture.detectChanges();
+    };
+    const key = (k: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key: k, cancelable: true, bubbles: true, ...init });
+      document.dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    };
+    // Mouse down on a marker selects it; letting go at (x, y) on screen ends the drag there.
+    const grab = (marker: HTMLElement, x = 0, y = 0) => {
+      marker.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: x, clientY: y }));
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      service.local.set(true);
+      service.getAll.and.returnValue(of([floor, level2]));
+      editor.loadData();
+      fixture.nativeElement.style.display = 'block';
+      fixture.nativeElement.style.height = '700px';
+      fixture.detectChanges();
+    });
+
+    it('adds numbered copies from a catalog that never runs out, and saves them as type + number', () => {
+      expect(el().textContent).toContain('Equipment catalog');
+      drop(100, 100);
+      drop(200, 120);
+
+      expect(names()).toEqual(['Squat Rack #2', 'Squat Rack #3']); // #1 is on Level 2
+      expect(editor.canvasEquipment()[0]).toEqual(jasmine.objectContaining({
+        id: -42002, typeId: 42, copy: 2, status: 'No live status', canvasX: 100, canvasY: 100, isDirty: true,
+      }));
+      expect(editor.unassignedEquipment()).toEqual([rack]);
+      expect(catalog().length).toBe(1);
+
+      saveButton().click();
+      expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
+        { equipmentId: 42, floorX: 100, floorY: 100, floorLabel: undefined, copy: 2 },
+        { equipmentId: 42, floorX: 200, floorY: 120, floorLabel: undefined, copy: 3 },
+      ]);
+    });
+
+    it('stamps a copy on every click of the floor until Esc, and reuses a freed number', () => {
+      catalog()[0].click();
+      fixture.detectChanges();
+      expect(el().querySelector('[data-testid="stamp-hint"]')!.textContent).toContain('Squat Rack');
+      expect(catalog()[0].classList).toContain('bg-indigo-100');
+
+      clickFloor(300, 200);
+      clickFloor(400, 200);
+      expect(names()).toEqual(['Squat Rack #2', 'Squat Rack #3']);
+      expect(editor.canvasEquipment()[1]).toEqual(jasmine.objectContaining({ canvasX: 400, canvasY: 200 }));
+
+      key('Escape');
+      expect(el().querySelector('[data-testid="stamp-hint"]')).toBeNull();
+      clickFloor(500, 200);
+      expect(names().length).toBe(2);
+
+      grab(markers()[0]); // select #2 and remove it
+      expect(key('Delete').defaultPrevented).toBeTrue();
+      expect(names()).toEqual(['Squat Rack #3']);
+      catalog()[0].click();
+      clickFloor(500, 200);
+      expect(names()).toEqual(['Squat Rack #3', 'Squat Rack #2']);
+    });
+
+    it('a moved pan does not stamp', () => {
+      catalog()[0].click();
+      const viewport = editor.viewportRef!.nativeElement;
+      viewport.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 10, clientY: 10 }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 60, clientY: 10 }));
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60, clientY: 10 }));
+      clickFloor(60, 10);
+      expect(names()).toEqual([]);
+    });
+
+    it('duplicates with Ctrl+D, and removes with Delete, × or a drag back to the catalog, all saved on Save', () => {
+      service.getAll.and.returnValue(of([{ ...floor, equipment: [copyOf(rack, 2, 7, 100, 100)] }, level2]));
+      editor.loadData();
+      fixture.detectChanges();
+      expect(saveButton().disabled).toBeTrue();
+
+      grab(markers()[0]);
+      expect(el().querySelector('[data-testid="selected-copy"]')).not.toBeNull();
+      expect(key('d', { ctrlKey: true }).defaultPrevented).toBeTrue();
+      expect(names()).toEqual(['Squat Rack #2', 'Squat Rack #3']);
+      expect(editor.canvasEquipment()[1]).toEqual(jasmine.objectContaining({ canvasX: 130, canvasY: 130, typeId: 42 }));
+
+      key('Delete'); // the new copy was selected; removing it leaves nothing to save
+      expect(names()).toEqual(['Squat Rack #2']);
+      expect(editor.hasUnsavedChanges()).toBeFalse();
+
+      grab(markers()[0]);
+      key('d', { metaKey: true });
+      fixture.detectChanges();
+      markers()[1].querySelector<HTMLButtonElement>('button')!.click(); // × on #3
+      expect(names()).toEqual(['Squat Rack #2']);
+
+      const sidebar = editor.sidebarRef!.nativeElement.getBoundingClientRect();
+      grab(markers()[0], sidebar.left + sidebar.width / 2, sidebar.top + sidebar.height / 2);
+      fixture.detectChanges();
+      expect(names()).toEqual([]);
+      expect(editor.hasUnsavedChanges()).toBeTrue();
+      expect(service.removeEquipmentFromFloor).not.toHaveBeenCalled();
+
+      saveButton().click();
+      expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, []);
+    });
+
+    it('leaves keys alone while typing in the search box', () => {
+      drop(100, 100);
+      const box = el().querySelector<HTMLInputElement>('input[aria-label="Search equipment"]')!;
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+      expect(names()).toEqual(['Squat Rack #2']);
+    });
   });
 
   describe('Local layout switch', () => {

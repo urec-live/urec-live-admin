@@ -23,7 +23,13 @@ export interface FloorPlanEquipment {
   floorY: number | null;
   floorLabel: string | null;
   floorPlanId: number | null;
+  /** Local layout copies only: the machine (catalog type) this is a copy of, and its number. */
+  typeId?: number | null;
+  copy?: number | null;
 }
+
+/** The status the backend gives local layout copies, which aren't database machines. */
+export const COPY_STATUS = 'No live status';
 
 export interface FloorPlan {
   layout?: FloorLayout | null;
@@ -49,4 +55,6 @@ export interface EquipmentPosition {
   floorX: number;
   floorY: number;
   floorLabel?: string;
+  /** The copy's number, local layout only (`equipmentId` is then its type). */
+  copy?: number;
 }

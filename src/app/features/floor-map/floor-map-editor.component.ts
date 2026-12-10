@@ -275,16 +275,17 @@ interface CanvasEquipment extends FloorPlanEquipment {
                     class="absolute bg-white border-2 border-dashed border-gray-300 rounded-xl"
                     style="left: 0; top: 0; transform-origin: 0 0"
                     [style.transform]="'translate(' + pan().x + 'px, ' + pan().y + 'px) scale(' + zoom() + ')'"
-                    [style.width.px]="selectedFloor()!.width"
-                    [style.height.px]="selectedFloor()!.height"
+                    [style.width.px]="view().width"
+                    [style.height.px]="view().height"
                     #canvas
                     (drop)="onCanvasDrop($event)"
                     (dragover)="onCanvasDragOver($event)"
                   >
                     <svg
                       class="absolute inset-0 pointer-events-none"
-                      [attr.width]="selectedFloor()!.width"
-                      [attr.height]="selectedFloor()!.height"
+                      [attr.width]="view().width"
+                      [attr.height]="view().height"
+                      [attr.viewBox]="viewBox()"
                     >
                       @for (
                         area of selectedFloor()!.layout?.areas;
@@ -334,8 +335,9 @@ interface CanvasEquipment extends FloorPlanEquipment {
                     <!-- Grid lines -->
                     <svg
                       class="absolute inset-0 pointer-events-none"
-                      [attr.width]="selectedFloor()!.width"
-                      [attr.height]="selectedFloor()!.height"
+                      [attr.width]="view().width"
+                      [attr.height]="view().height"
+                      [attr.viewBox]="viewBox()"
                     >
                       @for (i of gridLinesV(); track i) {
                         <line
@@ -363,8 +365,8 @@ interface CanvasEquipment extends FloorPlanEquipment {
                     @for (eq of canvasEquipment(); track eq.id) {
                       <div
                         class="absolute cursor-grab active:cursor-grabbing select-none group"
-                        [style.left.px]="eq.canvasX - 20"
-                        [style.top.px]="eq.canvasY - 20"
+                        [style.left.px]="eq.canvasX - view().x - 20"
+                        [style.top.px]="eq.canvasY - view().y - 20"
                         (mousedown)="startDragOnCanvas($event, eq)"
                       >
                         <div class="relative">
@@ -725,6 +727,43 @@ export class FloorMapEditorComponent implements OnInit {
     return lines;
   });
 
+  /**
+   * The part of the floor the map shows: its rooms and saved machines with a margin, or all of it when it
+   * has no rooms. Level 5's building fills only the east of its canvas, which it shares with the other
+   * levels because the app turns pixels into metres from one building corner. Spots stay in floor pixels.
+   */
+  view = computed(() => {
+    const floor = this.selectedFloor();
+    if (!floor) return { x: 0, y: 0, width: 0, height: 0 };
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const add = (x: number, y: number, by: number) => {
+      xs.push(x - by, x + by);
+      ys.push(y - by, y + by);
+    };
+    for (const a of floor.layout?.areas ?? []) {
+      if (a.shape === 'rect') {
+        add(a.x!, a.y!, 40);
+        add(a.x! + a.width!, a.y! + a.height!, 40);
+      } else a.points?.forEach((p) => add(p.x, p.y, 40));
+    }
+    if (!xs.length) return { x: 0, y: 0, width: floor.width, height: floor.height };
+    // 20 px: the gap a drag keeps from the edge, so saving a machine there doesn't widen the view
+    for (const eq of floor.equipment) if (eq.floorX != null && eq.floorY != null) add(eq.floorX, eq.floorY, 20);
+    const x = Math.max(0, Math.min(...xs));
+    const y = Math.max(0, Math.min(...ys));
+    return {
+      x,
+      y,
+      width: Math.min(floor.width, Math.max(...xs)) - x,
+      height: Math.min(floor.height, Math.max(...ys)) - y,
+    };
+  });
+  viewBox = computed(() => {
+    const v = this.view();
+    return `${v.x} ${v.y} ${v.width} ${v.height}`;
+  });
+
   hasUnsavedChanges = computed(() => {
     return this.canvasEquipment().some((e) => e.isDirty);
   });
@@ -752,14 +791,14 @@ export class FloorMapEditorComponent implements OnInit {
 
   /** Moves the canvas without losing it: a side bigger than the viewport keeps covering it, a smaller one stays inside. */
   private setPan(x: number, y: number) {
-    const floor = this.selectedFloor();
+    const v = this.view();
     const box = this.viewportRef?.nativeElement;
-    if (!floor || !box?.clientWidth || !box.clientHeight) return this.pan.set({ x, y });
+    if (!v.width || !box?.clientWidth || !box.clientHeight) return this.pan.set({ x, y });
     const keep = (p: number, room: number) => Math.min(Math.max(p, Math.min(0, room)), Math.max(0, room));
     const z = this.zoom();
     this.pan.set({
-      x: keep(x, box.clientWidth - floor.width * z),
-      y: keep(y, box.clientHeight - floor.height * z),
+      x: keep(x, box.clientWidth - v.width * z),
+      y: keep(y, box.clientHeight - v.height * z),
     });
   }
 
@@ -798,20 +837,20 @@ export class FloorMapEditorComponent implements OnInit {
     const z = this.fitZoom();
     if (!z) return;
     const box = this.viewportRef!.nativeElement;
-    const floor = this.selectedFloor()!;
+    const v = this.view();
     this.zoom.set(z);
     this.pan.set({
-      x: (box.clientWidth - floor.width * z) / 2,
-      y: (box.clientHeight - floor.height * z) / 2,
+      x: (box.clientWidth - v.width * z) / 2,
+      y: (box.clientHeight - v.height * z) / 2,
     });
   }
 
   /** The zoom that shows the whole floor with a small margin, or 0 while the viewport is hidden. */
   private fitZoom() {
-    const floor = this.selectedFloor();
+    const v = this.view();
     const box = this.viewportRef?.nativeElement;
-    if (!floor || !box?.clientWidth || !box.clientHeight) return 0;
-    return Math.min(box.clientWidth / floor.width, box.clientHeight / floor.height) * 0.95;
+    if (!v.width || !v.height || !box?.clientWidth || !box.clientHeight) return 0;
+    return Math.min(box.clientWidth / v.width, box.clientHeight / v.height) * 0.95;
   }
 
   /** After the next render, once the viewport for this floor is on screen. */
@@ -873,7 +912,8 @@ export class FloorMapEditorComponent implements OnInit {
     if (!eq || !box) return;
     const z = Math.max(this.zoom(), 1.5); // close enough to see which room it's in
     this.zoom.set(z);
-    this.setPan(box.clientWidth / 2 - eq.canvasX * z, box.clientHeight / 2 - eq.canvasY * z);
+    const v = this.view();
+    this.setPan(box.clientWidth / 2 - (eq.canvasX - v.x) * z, box.clientHeight / 2 - (eq.canvasY - v.y) * z);
     this.focusedId.set(id);
   }
 
@@ -941,11 +981,12 @@ export class FloorMapEditorComponent implements OnInit {
     this.focusedId.set(null);
     this.layoutDirty.set(false);
     this.selectedFloor.set(floor);
+    const v = this.view();
     this.canvasEquipment.set(
       floor.equipment.map((eq) => ({
         ...eq,
-        canvasX: eq.floorX ?? floor.width / 2,
-        canvasY: eq.floorY ?? floor.height / 2,
+        canvasX: eq.floorX ?? v.x + v.width / 2,
+        canvasY: eq.floorY ?? v.y + v.height / 2,
         isDirty: false,
       })),
     );
@@ -1074,14 +1115,15 @@ export class FloorMapEditorComponent implements OnInit {
     if (!this.draggingEquipment || !this.canvasRef) return;
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / this.zoom();
-    const y = (event.clientY - rect.top) / this.zoom();
+    const v = this.view();
+    const x = (event.clientX - rect.left) / this.zoom() + v.x;
+    const y = (event.clientY - rect.top) / this.zoom() + v.y;
 
     const eq = this.draggingEquipment;
     const newCanvasEq: CanvasEquipment = {
       ...eq,
-      canvasX: Math.max(20, Math.min(x, this.selectedFloor()!.width - 20)),
-      canvasY: Math.max(20, Math.min(y, this.selectedFloor()!.height - 20)),
+      canvasX: Math.max(v.x + 20, Math.min(x, v.x + v.width - 20)),
+      canvasY: Math.max(v.y + 20, Math.min(y, v.y + v.height - 20)),
       isDirty: true,
       floorPlanId: this.selectedFloor()!.id,
     };
@@ -1102,16 +1144,16 @@ export class FloorMapEditorComponent implements OnInit {
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
     const zoom = this.zoom();
-    this.dragOffsetX = (event.clientX - rect.left) / zoom - eq.canvasX;
-    this.dragOffsetY = (event.clientY - rect.top) / zoom - eq.canvasY;
+    const v = this.view();
+    this.dragOffsetX = (event.clientX - rect.left) / zoom + v.x - eq.canvasX;
+    this.dragOffsetY = (event.clientY - rect.top) / zoom + v.y - eq.canvasY;
 
     const onMove = (e: MouseEvent) => {
       if (!this.activeDragEq) return;
-      const newX = (e.clientX - rect.left) / zoom - this.dragOffsetX;
-      const newY = (e.clientY - rect.top) / zoom - this.dragOffsetY;
-      const floor = this.selectedFloor()!;
-      const clampedX = Math.max(20, Math.min(newX, floor.width - 20));
-      const clampedY = Math.max(20, Math.min(newY, floor.height - 20));
+      const newX = (e.clientX - rect.left) / zoom + v.x - this.dragOffsetX;
+      const newY = (e.clientY - rect.top) / zoom + v.y - this.dragOffsetY;
+      const clampedX = Math.max(v.x + 20, Math.min(newX, v.x + v.width - 20));
+      const clampedY = Math.max(v.y + 20, Math.min(newY, v.y + v.height - 20));
 
       this.canvasEquipment.update((list) =>
         list.map((item) =>

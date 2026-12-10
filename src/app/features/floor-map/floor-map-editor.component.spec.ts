@@ -10,13 +10,16 @@ import { FloorPlan, FloorPlanEquipment } from '../../core/models/floor-plan.mode
 describe('Floor map editor', () => {
   const square = (x: number, y: number) =>
     [{ x, y }, { x: x + 200, y }, { x: x + 200, y: y + 200 }, { x, y: y + 200 }];
-  // Like a seeded building floor: an unnamed-looking outline (void) and a polygon room.
+  // Like a seeded building floor: an outline over the whole floor (void, unlabelled) and a polygon room.
   const floor: FloorPlan = {
     id: 7, name: 'Level 1', width: 1000, height: 600, floorNumber: 1, imageUrl: null, equipment: [],
     layout: {
       version: 1,
       areas: [
-        { id: 'l1-outline', name: 'Building outline', kind: 'void', shape: 'polygon', points: square(0, 0) },
+        {
+          id: 'l1-outline', name: 'Building outline', kind: 'void', shape: 'polygon',
+          points: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 600 }, { x: 0, y: 600 }],
+        },
         { id: 'l1-fitness', name: 'Fitness', kind: 'strength', shape: 'polygon', points: square(400, 100) },
       ],
     },
@@ -219,6 +222,49 @@ describe('Floor map editor', () => {
       expect(top).toBeGreaterThanOrEqual(-0.001);
       expect(right).toBeLessThanOrEqual(w + 0.001);
       expect(bottom).toBeLessThanOrEqual(h + 0.001);
+    });
+
+    it('shows only the building when it fills part of the floor (Level 5), and saves spots in floor pixels', () => {
+      const level5: FloorPlan = {
+        ...floor, id: 9, name: 'Level 5', floorNumber: 5,
+        layout: {
+          version: 1,
+          areas: [{
+            id: 'l5-outline', name: 'Level 5', kind: 'void', shape: 'polygon',
+            points: [{ x: 600, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 600, y: 500 }],
+          }],
+        },
+        equipment: [{ ...rack, id: 43, code: 'TM1', name: 'Treadmill', floorPlanId: 9, floorX: 700, floorY: 200 }],
+      };
+      editor.selectFloor(level5);
+      fixture.detectChanges();
+      editor.fit();
+      fixture.detectChanges();
+
+      // The building (600..900 × 100..500) with a 40 px margin, drawn in floor pixels.
+      expect(editor.view()).toEqual({ x: 560, y: 60, width: 380, height: 480 });
+      const canvas = editor.canvasRef.nativeElement;
+      expect(canvas.style.width).toBe('380px');
+      expect(canvas.querySelector('svg')!.getAttribute('viewBox')).toBe('560 60 380 480');
+      const marker = el().querySelector<HTMLElement>('.cursor-grab.select-none')!;
+      expect(marker.style.left).toBe(`${700 - 560 - 20}px`);
+
+      // Fit centres the building.
+      const { clientWidth: w, clientHeight: h } = viewport();
+      expect(editor.pan().x + (750 - 560) * editor.zoom()).toBeCloseTo(w / 2, 5);
+      expect(editor.pan().y + (300 - 60) * editor.zoom()).toBeCloseTo(h / 2, 5);
+
+      // A drop 50 floor px in from the canvas's corner lands at floor pixel (610, 110), and is saved there.
+      editor.onSidebarDragStart({ dataTransfer: null } as DragEvent, rack);
+      const corner = canvas.getBoundingClientRect();
+      editor.onCanvasDrop({
+        preventDefault: () => {}, clientX: corner.left + 50 * editor.zoom(), clientY: corner.top + 50 * editor.zoom(),
+      } as DragEvent);
+      editor.savePositions();
+      expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(9, [
+        { equipmentId: 43, floorX: 700, floorY: 200, floorLabel: undefined },
+        { equipmentId: 42, floorX: 610, floorY: 110, floorLabel: undefined },
+      ]);
     });
 
     it('pans when the background is dragged, but drags a machine when a machine is', () => {

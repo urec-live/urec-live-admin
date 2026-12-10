@@ -23,12 +23,12 @@ export interface FloorPlanEquipment {
   floorY: number | null;
   floorLabel: string | null;
   floorPlanId: number | null;
-  /** Local layout copies only: the machine (catalog type) this is a copy of, and its number. */
+  /** Copies on a floor map only: the machine (catalog type) this is a copy of, and its number. */
   typeId?: number | null;
   copy?: number | null;
 }
 
-/** The status the backend gives local layout copies, which aren't database machines. */
+/** The status the backend gives copies, which are spots on a map, not machines with live status. */
 export const COPY_STATUS = 'No live status';
 
 export interface FloorPlan {
@@ -50,11 +50,10 @@ export interface CreateFloorPlanRequest {
   floorNumber: number;
 }
 
+/** One copy in a floor's save: `equipmentId` is its machine (type), `copy` its number. */
 export interface EquipmentPosition {
   equipmentId: number;
+  copy: number;
   floorX: number;
   floorY: number;
-  floorLabel?: string;
-  /** The copy's number, local layout only (`equipmentId` is then its type). */
-  copy?: number;
 }

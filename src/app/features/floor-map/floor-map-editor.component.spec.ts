@@ -1,8 +1,7 @@
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { FloorMapEditorComponent } from './floor-map-editor.component';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
 import { FloorPlan, FloorPlanEquipment } from '../../core/models/floor-plan.model';
@@ -35,22 +34,27 @@ describe('Floor map editor', () => {
   const saveButton = () =>
     Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Save changes'))!;
   const undoButton = () => Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Undo'));
+  // Drafts live in localStorage, which outlives each test
+  const clearDrafts = () =>
+    Object.keys(localStorage).filter((k) => k.startsWith('floorMap.draft.')).forEach((k) => localStorage.removeItem(k));
+  let snackBar: jasmine.SpyObj<MatSnackBar>;
 
+  afterEach(clearDrafts);
   beforeEach(async () => {
+    clearDrafts();
     service = jasmine.createSpyObj<FloorPlanService>('FloorPlanService', [
-      'getAll', 'getUnassignedEquipment', 'updateEquipmentPositions', 'setLocal', 'removeEquipmentFromFloor',
-    ], { local: signal(false) });
-    service.setLocal.and.callFake((on: boolean) => service.local.set(on));
+      'getAll', 'getUnassignedEquipment', 'updateEquipmentPositions',
+    ]);
     service.getAll.and.returnValue(of([floor]));
     service.getUnassignedEquipment.and.returnValue(of([rack]));
     service.updateEquipmentPositions.and.returnValue(of(floor));
-    service.removeEquipmentFromFloor.and.returnValue(of(undefined));
+    snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
     await TestBed.configureTestingModule({
       imports: [FloorMapEditorComponent],
       providers: [provideNoopAnimations(), { provide: FloorPlanService, useValue: service }],
     })
       // MatSnackBarModule provides its own MatSnackBar, so override it everywhere
-      .overrideProvider(MatSnackBar, { useValue: jasmine.createSpyObj('MatSnackBar', ['open']) })
+      .overrideProvider(MatSnackBar, { useValue: snackBar })
       .compileComponents();
     fixture = TestBed.createComponent(FloorMapEditorComponent);
     editor = fixture.componentInstance;
@@ -65,7 +69,7 @@ describe('Floor map editor', () => {
     expect(fitness.getAttribute('y')).toBe('200');
   });
 
-  it('keeps a dropped machine unsaved until Save changes, then saves its spot', () => {
+  it('keeps a dropped copy unsaved until Save changes, then saves its spot', () => {
     expect(saveButton().disabled).toBeTrue();
     editor.zoom.set(0.5);
     editor.pan.set({ x: 30, y: 20 });
@@ -79,7 +83,7 @@ describe('Floor map editor', () => {
     } as DragEvent);
     fixture.detectChanges();
 
-    expect(editor.unassignedEquipment()).toEqual([]);
+    expect(editor.unassignedEquipment()).toEqual([rack]); // the catalog never runs out
     expect(el().textContent).toContain('Unsaved changes');
     expect(service.updateEquipmentPositions).not.toHaveBeenCalled();
 
@@ -87,23 +91,9 @@ describe('Floor map editor', () => {
     fixture.detectChanges();
 
     expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
-      { equipmentId: 42, floorX: 480, floorY: 151, floorLabel: undefined },
+      { equipmentId: 42, copy: 1, floorX: 480, floorY: 151 },
     ]);
     expect(editor.hasUnsavedChanges()).toBeFalse();
-  });
-
-  it('puts a saved machine back in the unassigned list when × removes it from the database floor', () => {
-    editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, floorX: 100, floorY: 100, canvasX: 100, canvasY: 100, isDirty: false }]);
-    editor.unassignedEquipment.set([]);
-    fixture.detectChanges();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); // keys are for the local layout only
-    expect(editor.canvasEquipment().length).toBe(1);
-
-    el().querySelector<HTMLButtonElement>('.cursor-grab.select-none button')!.click();
-
-    expect(service.removeEquipmentFromFloor).toHaveBeenCalledOnceWith(7, 42);
-    expect(editor.unassignedEquipment().map((e) => e.id)).toEqual([42]);
-    expect(undoButton()).toBeUndefined(); // Undo is for the local layout only
   });
 
   it('centres the machine icon in its circle, on the map and in the list', () => {
@@ -123,7 +113,7 @@ describe('Floor map editor', () => {
     }
   });
 
-  describe('Local layout copies', () => {
+  describe('Copies', () => {
     const copyOf = (type: FloorPlanEquipment, copy: number, floorPlanId: number, x: number, y: number): FloorPlanEquipment => ({
       ...type, id: -(type.id * 1000 + copy), typeId: type.id, copy, name: `${type.name} #${copy}`,
       status: 'No live status', floorPlanId, floorX: x, floorY: y,
@@ -158,7 +148,6 @@ describe('Floor map editor', () => {
     };
 
     beforeEach(() => {
-      service.local.set(true);
       service.getAll.and.returnValue(of([floor, level2]));
       editor.loadData();
       fixture.nativeElement.style.display = 'block';
@@ -180,8 +169,8 @@ describe('Floor map editor', () => {
 
       saveButton().click();
       expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
-        { equipmentId: 42, floorX: 100, floorY: 100, floorLabel: undefined, copy: 2 },
-        { equipmentId: 42, floorX: 200, floorY: 120, floorLabel: undefined, copy: 3 },
+        { equipmentId: 42, copy: 2, floorX: 100, floorY: 100 },
+        { equipmentId: 42, copy: 3, floorX: 200, floorY: 120 },
       ]);
     });
 
@@ -246,7 +235,6 @@ describe('Floor map editor', () => {
       fixture.detectChanges();
       expect(names()).toEqual([]);
       expect(editor.hasUnsavedChanges()).toBeTrue();
-      expect(service.removeEquipmentFromFloor).not.toHaveBeenCalled();
 
       saveButton().click();
       expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, []);
@@ -316,35 +304,92 @@ describe('Floor map editor', () => {
         expect(undoButton()!.disabled).toBeTrue();
       });
     });
-  });
 
-  describe('Local layout switch', () => {
-    const toggle = () => el().querySelector<HTMLButtonElement>('mat-slide-toggle button')!;
-    const banner = () => el().querySelector('[data-testid="local-layout-banner"]');
+    describe('drafts', () => {
+      const draftOf = (floorId: number) => JSON.parse(localStorage.getItem(`floorMap.draft.${floorId}`) ?? 'null');
+      const draftNames = (floorId: number) => draftOf(floorId).equipment.map((e: FloorPlanEquipment) => e.name);
+      const discardButton = () => Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Discard');
 
-    it('switches to the local layout and reloads the machines from it', () => {
-      expect(banner()).toBeNull();
-      toggle().click();
-      fixture.detectChanges();
+      it('keeps the floor in this browser from its first change, and Save publishes it and deletes the draft', () => {
+        expect(draftOf(7)).toBeNull(); // opening a floor changes nothing
+        drop(100, 100);
+        expect(draftNames(7)).toEqual(['Squat Rack #2']);
 
-      expect(service.setLocal).toHaveBeenCalledOnceWith(true);
-      expect(service.getAll).toHaveBeenCalledTimes(2);
-      expect(service.getUnassignedEquipment).toHaveBeenCalledTimes(2);
-      expect(banner()!.textContent).toContain('venue/equipment-locations.json');
-    });
+        saveButton().click();
+        fixture.detectChanges();
+        expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [{ equipmentId: 42, copy: 2, floorX: 100, floorY: 100 }]);
+        expect(draftOf(7)).toBeNull();
+        expect(service.getAll).toHaveBeenCalledTimes(3); // the page load, this describe's reload, and the one after Save
+      });
 
-    it('asks before dropping unsaved moves, and stays on the database if the admin keeps them', () => {
-      editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: true }]);
-      const open = spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(false) });
-      fixture.detectChanges();
-      toggle().click();
-      fixture.detectChanges();
+      it('resumes the draft after a reload, ready to save', () => {
+        drop(100, 100);
+        fixture.destroy();
+        fixture = TestBed.createComponent(FloorMapEditorComponent);
+        editor = fixture.componentInstance;
+        fixture.detectChanges();
 
-      expect(open).toHaveBeenCalled();
-      expect(service.setLocal).not.toHaveBeenCalled();
-      expect(service.getAll).toHaveBeenCalledTimes(1);
-      expect(toggle().getAttribute('aria-checked')).toBe('false');
-      expect(editor.hasUnsavedChanges()).toBeTrue();
+        expect(names()).toEqual(['Squat Rack #2']);
+        expect(saveButton().disabled).toBeFalse();
+        expect(snackBar.open).toHaveBeenCalledWith('Restored your unsaved changes on Level 1', 'Close', jasmine.anything());
+      });
+
+      it("keeps each floor's draft when switching floors, without asking, and numbers copies around them", () => {
+        const open = spyOn((editor as any).dialog, 'open').and.callThrough();
+        drop(100, 100); // #2: #1 is on Level 2
+        editor.selectFloor(level2);
+        fixture.detectChanges();
+        expect(editor.selectedFloor()!.id).toBe(8);
+        drop(200, 200); // #3: #2 is in Level 1's draft
+        expect(names()).toEqual(['Squat Rack #1', 'Squat Rack #3']);
+        expect(editor.canDeactivate()).toBeTrue(); // leaving the page keeps them too
+
+        editor.selectFloor(floor);
+        fixture.detectChanges();
+        expect(names()).toEqual(['Squat Rack #2']);
+        expect(draftNames(8)).toEqual(['Squat Rack #1', 'Squat Rack #3']);
+        expect(open).not.toHaveBeenCalled();
+      });
+
+      it("Discard asks first, then deletes the draft and shows the database's copies", () => {
+        service.getAll.and.returnValue(of([{ ...floor, equipment: [copyOf(rack, 2, 7, 100, 100)] }, level2]));
+        editor.loadData();
+        fixture.detectChanges();
+        expect(discardButton()).toBeUndefined();
+        grab(markers()[0]);
+        key('Delete');
+        expect(draftOf(7)).toEqual({ equipment: [], removed: true });
+
+        const open = spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(false) });
+        discardButton()!.click();
+        fixture.detectChanges();
+        expect(names()).toEqual([]); // kept
+
+        open.and.returnValue({ afterClosed: () => of(true) });
+        discardButton()!.click();
+        fixture.detectChanges();
+        expect(names()).toEqual(['Squat Rack #2']);
+        expect(editor.hasUnsavedChanges()).toBeFalse();
+        expect(draftOf(7)).toBeNull();
+        expect(discardButton()).toBeUndefined();
+      });
+
+      it('undoing back to what is saved deletes the draft', () => {
+        drop(100, 100);
+        key('z', { ctrlKey: true });
+        expect(draftOf(7)).toBeNull();
+      });
+
+      it('a failed save says why and keeps the draft', () => {
+        service.updateEquipmentPositions.and.returnValue(
+          throwError(() => ({ error: { message: 'Squat Rack #2 is already on Level 2' } })));
+        drop(100, 100);
+        saveButton().click();
+        fixture.detectChanges();
+        expect(snackBar.open).toHaveBeenCalledWith('Squat Rack #2 is already on Level 2', 'Close', jasmine.anything());
+        expect(draftNames(7)).toEqual(['Squat Rack #2']);
+        expect(editor.hasUnsavedChanges()).toBeTrue();
+      });
     });
   });
 
@@ -462,7 +507,7 @@ describe('Floor map editor', () => {
             points: [{ x: 600, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 600, y: 500 }],
           }],
         },
-        equipment: [{ ...rack, id: 43, code: 'TM1', name: 'Treadmill', floorPlanId: 9, floorX: 700, floorY: 200 }],
+        equipment: [{ ...rack, id: -43001, typeId: 43, copy: 1, code: 'TM1', name: 'Treadmill #1', floorPlanId: 9, floorX: 700, floorY: 200 }],
       };
       editor.selectFloor(level5);
       fixture.detectChanges();
@@ -490,8 +535,8 @@ describe('Floor map editor', () => {
       } as DragEvent);
       editor.savePositions();
       expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(9, [
-        { equipmentId: 43, floorX: 700, floorY: 200, floorLabel: undefined },
-        { equipmentId: 42, floorX: 610, floorY: 110, floorLabel: undefined },
+        { equipmentId: 43, copy: 1, floorX: 700, floorY: 200 },
+        { equipmentId: 42, copy: 1, floorX: 610, floorY: 110 },
       ]);
     });
 
@@ -555,14 +600,14 @@ describe('Floor map editor', () => {
       editor.fit();
     });
 
-    it('filters the unassigned list by name or code, and lists matches already on a floor', () => {
+    it('filters the catalog by name or code, and lists matches already on a floor', () => {
       expect(unassigned()).toEqual(['Squat Rack']);
       expect(results()).toEqual([]);
 
       type('row');
       expect(results().map((b) => b.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['place Rower RW1 · Level 2']);
       expect(unassigned()).toEqual([]);
-      expect(el().textContent).toContain('No unassigned equipment matches');
+      expect(el().textContent).toContain('No equipment matches');
 
       type('sq1');
       expect(results()).toEqual([]);

@@ -13,6 +13,7 @@ import {
   ViewChild,
   signal,
   computed,
+  effect,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -29,11 +30,6 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDividerModule } from '@angular/material/divider';
-import {
-  MatSlideToggleChange,
-  MatSlideToggleModule,
-} from '@angular/material/slide-toggle';
-import { environment } from '../../../environments/environment';
 import {
   CdkDragDrop,
   CdkDrag,
@@ -58,6 +54,13 @@ interface CanvasEquipment extends FloorPlanEquipment {
   isDirty: boolean;
 }
 
+/** A floor's unsaved copies, kept in this browser until Save or Discard: `floorMap.draft.<floor id>`. */
+interface Draft {
+  equipment: CanvasEquipment[];
+  removed: boolean;
+}
+const DRAFT_KEY = 'floorMap.draft.';
+
 @Component({
   selector: 'app-floor-map-editor',
   standalone: true,
@@ -77,7 +80,6 @@ interface CanvasEquipment extends FloorPlanEquipment {
     MatProgressSpinnerModule,
     MatChipsModule,
     MatDividerModule,
-    MatSlideToggleModule,
     DragDropModule,
   ],
   template: `
@@ -94,14 +96,6 @@ interface CanvasEquipment extends FloorPlanEquipment {
           </p>
         </div>
         <div class="flex items-center gap-3">
-          @if (showLayoutSwitch) {
-            <mat-slide-toggle
-              [checked]="localLayout()"
-              (change)="switchLayout($event)"
-              matTooltip="Try out machine positions without changing the database"
-              >Local layout</mat-slide-toggle
-            >
-          }
           <button
             mat-flat-button
             color="primary"
@@ -113,17 +107,6 @@ interface CanvasEquipment extends FloorPlanEquipment {
           </button>
         </div>
       </div>
-      @if (localLayout()) {
-        <div
-          data-testid="local-layout-banner"
-          class="px-6 py-2 border-b border-gray-200 bg-amber-100 text-sm text-amber-700"
-        >
-          <strong>Local layout:</strong> machine positions load from and save
-          to venue/equipment-locations.json in the backend repo, not the
-          database. Members see them only with the app's Local map layout
-          switch on.
-        </div>
-      }
 
       @if (loading()) {
         <div class="flex-1 flex items-center justify-center">
@@ -217,22 +200,30 @@ interface CanvasEquipment extends FloorPlanEquipment {
                   }
                 </div>
                 <div class="flex items-center gap-2">
-                  @if (localLayout()) {
-                    <button
-                      mat-stroked-button
-                      (click)="undo()"
-                      [disabled]="!history().length"
-                      matTooltip="Undo (Ctrl+Z, or ⌘Z on a Mac)"
-                      class="!rounded-lg !text-sm"
-                    >
-                      <mat-icon>undo</mat-icon>
-                      Undo
-                    </button>
-                  }
+                  <button
+                    mat-stroked-button
+                    (click)="undo()"
+                    [disabled]="!history().length"
+                    matTooltip="Undo (Ctrl+Z, or ⌘Z on a Mac)"
+                    class="!rounded-lg !text-sm"
+                  >
+                    <mat-icon>undo</mat-icon>
+                    Undo
+                  </button>
                   @if (hasUnsavedChanges()) {
-                    <span class="text-xs text-amber-600 font-medium mr-2"
+                    <span
+                      class="text-xs text-amber-600 font-medium mr-2"
+                      matTooltip="Kept in this browser until you save or discard them"
                       >● Unsaved changes</span
                     >
+                    <button
+                      mat-stroked-button
+                      (click)="discardDraft()"
+                      [disabled]="saving()"
+                      class="!rounded-lg !text-sm"
+                    >
+                      Discard
+                    </button>
                   }
                   <button
                     mat-flat-button
@@ -502,7 +493,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                       <span
                         class="text-xs font-semibold text-gray-500 uppercase tracking-wider"
                       >
-                        {{ localLayout() ? 'Equipment catalog' : 'Unassigned Equipment' }}
+                        Equipment catalog
                       </span>
                       <span class="text-xs text-gray-400 ml-1"
                         >({{ shownUnassigned().length }})</span
@@ -511,7 +502,7 @@ interface CanvasEquipment extends FloorPlanEquipment {
                         <div class="text-xs text-amber-600 font-medium" data-testid="stamp-hint">
                           Click the floor to add {{ type.name }} · Esc to stop
                         </div>
-                      } @else if (localLayout()) {
+                      } @else {
                         <div class="text-[10px] text-gray-400">
                           Drag onto the floor, or click to add copies one click at a time.
                           Select a copy: Delete removes it, Ctrl+D duplicates it, or drag it back here.
@@ -549,10 +540,10 @@ interface CanvasEquipment extends FloorPlanEquipment {
                     }
                     @if (unassignedEquipment().length === 0) {
                       <div class="text-center py-6 text-gray-400 text-xs">
-                        All equipment assigned to floors
+                        No equipment yet
                       </div>
                     } @else if (shownUnassigned().length === 0) {
-                      <div class="px-2 text-xs text-gray-400">No unassigned equipment matches</div>
+                      <div class="px-2 text-xs text-gray-400">No equipment matches</div>
                     }
                   </div>
                 </div>
@@ -696,15 +687,14 @@ export class FloorMapEditorComponent implements OnInit {
       })
       .afterClosed();
   }
+  /** Machine changes stay in the floor's draft, so only unsaved room edits ask before leaving. */
   canDeactivate(): boolean | Observable<boolean> {
-    return this.hasUnsavedChanges() || this.layoutDirty()
-      ? this.confirmDiscard()
-      : true;
+    return this.layoutDirty() ? this.confirmDiscard() : true;
   }
   @HostListener('window:beforeunload', ['$event']) beforeUnload(
     event: BeforeUnloadEvent,
   ) {
-    if (this.hasUnsavedChanges() || this.layoutDirty()) {
+    if (this.layoutDirty()) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -713,22 +703,6 @@ export class FloorMapEditorComponent implements OnInit {
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
   private destroyRef = inject(DestroyRef);
-
-  readonly showLayoutSwitch = !environment.production;
-  readonly localLayout = this.floorPlanService.local;
-
-  /** Local layout on or off: reloads the machines from that layout, after asking to drop unsaved work. */
-  switchLayout(event: MatSlideToggleChange) {
-    const apply = () => {
-      this.floorPlanService.setLocal(event.checked);
-      this.loadData();
-    };
-    if (!this.hasUnsavedChanges() && !this.layoutDirty()) return apply();
-    this.confirmDiscard().subscribe((ok) => {
-      if (ok) apply();
-      else event.source.checked = !event.checked;
-    });
-  }
 
   loading = signal(true);
   saving = signal(false);
@@ -798,12 +772,44 @@ export class FloorMapEditorComponent implements OnInit {
     return `${v.x} ${v.y} ${v.width} ${v.height}`;
   });
 
-  /** Local layout: a saved copy was removed, so the floor needs saving even with nothing else changed. */
+  /** A saved copy was removed, so the floor needs saving even with nothing else changed. */
   removedUnsaved = signal(false);
 
   hasUnsavedChanges = computed(() => {
     return this.removedUnsaved() || this.canvasEquipment().some((e) => e.isDirty);
   });
+
+  // --- Draft: the floor's unsaved copies, in this browser, from its first change until Save or Discard ---
+
+  /** Keeps the shown floor's draft in step: written while it has unsaved changes, removed once it has none. */
+  private keepDraft = effect(() => this.writeDraft());
+
+  private writeDraft() {
+    const floor = this.selectedFloor();
+    if (!floor) return;
+    if (!this.hasUnsavedChanges()) return localStorage.removeItem(DRAFT_KEY + floor.id);
+    const draft: Draft = { equipment: this.canvasEquipment(), removed: this.removedUnsaved() };
+    localStorage.setItem(DRAFT_KEY + floor.id, JSON.stringify(draft));
+  }
+
+  private readDraft(floorId: number): Draft | null {
+    try {
+      return JSON.parse(localStorage.getItem(DRAFT_KEY + floorId) ?? 'null');
+    } catch {
+      return null;
+    }
+  }
+
+  /** Throws the floor's unsaved changes away, after asking, and shows what the database has. */
+  discardDraft() {
+    const floor = this.selectedFloor();
+    if (!floor) return;
+    this.confirmDiscard().subscribe((ok) => {
+      if (!ok) return;
+      localStorage.removeItem(DRAFT_KEY + floor.id);
+      this.applyFloor(this.floors().find((f) => f.id === floor.id) ?? floor);
+    });
+  }
 
   @ViewChild('canvas') canvasRef!: ElementRef<HTMLDivElement>;
   @ViewChild('canvasContainer') viewportRef?: ElementRef<HTMLDivElement>;
@@ -1006,10 +1012,7 @@ export class FloorMapEditorComponent implements OnInit {
   }
 
   selectFloor(floor: FloorPlan) {
-    if (
-      floor.id !== this.selectedFloor()?.id &&
-      (this.hasUnsavedChanges() || this.layoutDirty())
-    ) {
+    if (floor.id !== this.selectedFloor()?.id && this.layoutDirty()) {
       this.confirmDiscard().subscribe((ok) => {
         if (ok) this.applyFloor(floor);
       });
@@ -1019,13 +1022,23 @@ export class FloorMapEditorComponent implements OnInit {
   }
   private applyFloor(floor: FloorPlan) {
     // A reload after saving re-applies the same floor; keep the admin's zoom then.
-    if (floor.id !== this.selectedFloor()?.id) this.fitSoon();
+    if (floor.id !== this.selectedFloor()?.id) {
+      this.writeDraft(); // the floor being left, in case its last change hasn't reached the draft yet
+      this.fitSoon();
+    }
     this.focusedId.set(null);
     this.layoutDirty.set(false);
-    this.removedUnsaved.set(false);
     this.history.set([]);
     this.selectedId.set(null);
     this.selectedFloor.set(floor);
+    const draft = this.readDraft(floor.id);
+    if (draft) {
+      this.removedUnsaved.set(draft.removed);
+      this.canvasEquipment.set(draft.equipment);
+      this.snackBar.open(`Restored your unsaved changes on ${floor.name}`, 'Close', { duration: 4000 });
+      return;
+    }
+    this.removedUnsaved.set(false);
     const v = this.view();
     this.canvasEquipment.set(
       floor.equipment.map((eq) => ({
@@ -1113,7 +1126,7 @@ export class FloorMapEditorComponent implements OnInit {
     const ref = this.dialog.open(ConfirmDialogComponent, {
       data: {
         title: 'Delete Floor',
-        message: `Delete "${floor.name}"? All equipment on this floor will become unassigned.`,
+        message: `Delete "${floor.name}"? The machines placed on it come off the map.`,
         confirmText: 'Delete',
         confirmColor: 'warn',
       } as ConfirmDialogData,
@@ -1162,18 +1175,7 @@ export class FloorMapEditorComponent implements OnInit {
     const { x, y } = this.floorPoint(event);
     const eq = this.draggingEquipment;
     this.draggingEquipment = null;
-    if (this.localLayout()) return this.addCopy(eq, x, y);
-    const newCanvasEq: CanvasEquipment = {
-      ...eq,
-      ...this.clampToView(x, y),
-      isDirty: true,
-      floorPlanId: this.selectedFloor()!.id,
-    };
-
-    this.canvasEquipment.update((list) => [...list, newCanvasEq]);
-    this.unassignedEquipment.update((list) =>
-      list.filter((e) => e.id !== eq.id),
-    );
+    this.addCopy(eq, x, y);
   }
 
   /** The floor pixel under the pointer. */
@@ -1195,7 +1197,7 @@ export class FloorMapEditorComponent implements OnInit {
     };
   }
 
-  // --- Local layout: machines are a catalog, and the floor holds numbered copies of them ---
+  // --- Machines are a catalog, and the floor holds numbered copies of them ---
 
   /** The catalog machine stamp mode adds on each click of the floor. */
   stamp = signal<FloorPlanEquipment | null>(null);
@@ -1205,29 +1207,31 @@ export class FloorMapEditorComponent implements OnInit {
   private moved = false;
 
   toggleStamp(type: FloorPlanEquipment) {
-    if (!this.localLayout()) return;
     this.stamp.set(this.stamp()?.id === type.id ? null : type);
   }
 
   onCanvasClick(event: MouseEvent) {
     if (this.moved) return;
     const type = this.stamp();
-    if (!type || !this.localLayout()) return this.selectedId.set(null);
+    if (!type) return this.selectedId.set(null);
     const { x, y } = this.floorPoint(event);
     this.addCopy(type, x, y);
   }
 
   /**
    * Adds a copy of `type` (a catalog machine, or a copy to duplicate) at floor pixel (x, y), numbered
-   * with the smallest number that type has free on any floor, and selects it. Ids mirror the backend's
-   * (LocalLayoutStore.copyId), so a saved copy keeps its id after the reload.
+   * with the smallest number that type has free on any floor (saved, or in another floor's draft), and
+   * selects it. Ids mirror the backend's (EquipmentPlacements.copyId), so a saved copy keeps its id.
    */
   private addCopy(type: FloorPlanEquipment, x: number, y: number) {
     this.record();
     const typeId = type.typeId ?? type.id;
     const current = this.selectedFloor()!.id;
+    const others = this.floors()
+      .filter((f) => f.id !== current)
+      .flatMap((f) => [...f.equipment, ...(this.readDraft(f.id)?.equipment ?? [])]);
     const taken = new Set(
-      [...this.floors().filter((f) => f.id !== current).flatMap((f) => f.equipment), ...this.canvasEquipment()]
+      [...others, ...this.canvasEquipment()]
         .filter((eq) => eq.typeId === typeId)
         .map((eq) => eq.copy),
     );
@@ -1250,7 +1254,7 @@ export class FloorMapEditorComponent implements OnInit {
     this.selectedId.set(copyEq.id);
   }
 
-  /** Takes a copy off the floor; the file changes on Save. `record: false` when a drag already recorded it. */
+  /** Takes a copy off the floor; the database changes on Save. `record: false` when a drag already recorded it. */
   private removeCopy(eq: CanvasEquipment, record = true) {
     if (record) this.record();
     this.canvasEquipment.update((list) => list.filter((e) => e.id !== eq.id));
@@ -1259,7 +1263,7 @@ export class FloorMapEditorComponent implements OnInit {
   }
 
   /**
-   * Local layout: the floor as it was before each change (add, move, duplicate, remove), newest last.
+   * The floor as it was before each change (add, move, duplicate, remove), newest last.
    * Cleared whenever a floor loads, which includes the reload after Save and discarding changes.
    */
   history = signal<{ equipment: CanvasEquipment[]; removed: boolean; selected: number | null }[]>([]);
@@ -1282,7 +1286,7 @@ export class FloorMapEditorComponent implements OnInit {
   }
 
   @HostListener('window:keydown', ['$event']) onKey(event: KeyboardEvent) {
-    if (!this.localLayout() || this.mode !== 'equipment' || this.dialog.openDialogs.length) return;
+    if (this.mode !== 'equipment' || this.dialog.openDialogs.length) return;
     if ((event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') {
       this.stamp.set(null);
@@ -1311,7 +1315,7 @@ export class FloorMapEditorComponent implements OnInit {
     event.stopPropagation(); // dragging a machine, not panning the map
     this.activeDragEq = eq;
     this.moved = false;
-    if (this.localLayout()) this.selectedId.set(eq.id);
+    this.selectedId.set(eq.id);
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
     const zoom = this.zoom();
@@ -1321,7 +1325,7 @@ export class FloorMapEditorComponent implements OnInit {
 
     const onMove = (e: MouseEvent) => {
       if (!this.activeDragEq) return;
-      if (!this.moved && this.localLayout()) this.record(); // one undo step per drag
+      if (!this.moved) this.record(); // one undo step per drag
       this.moved = true;
       const newX = (e.clientX - rect.left) / zoom + v.x - this.dragOffsetX;
       const newY = (e.clientY - rect.top) / zoom + v.y - this.dragOffsetY;
@@ -1341,10 +1345,10 @@ export class FloorMapEditorComponent implements OnInit {
       this.activeDragEq = null;
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
-      // Local layout: dropping a copy back on the catalog takes it off the floor
+      // Dropping a copy back on the catalog takes it off the floor
       const r = this.sidebarRef?.nativeElement.getBoundingClientRect();
       const moved = this.canvasEquipment().find((item) => item.id === eq.id);
-      if (this.localLayout() && r && moved && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
+      if (r && moved && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
         this.removeCopy(moved, false); // the drag's first move recorded where it was, so one undo puts it back
     };
 
@@ -1354,20 +1358,7 @@ export class FloorMapEditorComponent implements OnInit {
 
   removeFromFloor(eq: CanvasEquipment, event: Event) {
     event.stopPropagation();
-    if (this.localLayout()) return this.removeCopy(eq);
-    this.canvasEquipment.update((list) => list.filter((e) => e.id !== eq.id));
-    this.unassignedEquipment.update((list) => [
-      ...list,
-      { ...eq, floorX: null, floorY: null, floorPlanId: null },
-    ]);
-
-    // If the equipment was previously saved on this floor, remove it from the backend too
-    if (!eq.isDirty && this.selectedFloor()) {
-      this.floorPlanService
-        .removeEquipmentFromFloor(this.selectedFloor()!.id, eq.id)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe();
-    }
+    this.removeCopy(eq);
   }
 
   savePositions() {
@@ -1376,33 +1367,34 @@ export class FloorMapEditorComponent implements OnInit {
 
     this.saving.set(true);
 
-    // Local layout: the floor's whole list of copies (so removed ones go), each as its type + number
+    // The floor's whole list of copies (so removed ones go), each as its type + number
     const positions: EquipmentPosition[] = this.canvasEquipment().map((eq) => ({
       equipmentId: eq.typeId ?? eq.id,
+      copy: eq.copy!,
       floorX: Math.round(eq.canvasX),
       floorY: Math.round(eq.canvasY),
-      floorLabel: eq.floorLabel ?? undefined,
-      ...(eq.copy ? { copy: eq.copy } : {}),
     }));
 
     this.floorPlanService
       .updateEquipmentPositions(floor.id, positions)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (updated) => {
+        next: () => {
           this.saving.set(false);
           this.snackBar.open('Changes saved', 'Close', { duration: 2000 });
-          // Mark all as clean
+          // The database has the floor now: the draft goes, and the reload shows what was saved
+          localStorage.removeItem(DRAFT_KEY + floor.id);
+          this.removedUnsaved.set(false);
           this.canvasEquipment.update((list) =>
             list.map((eq) => ({ ...eq, isDirty: false })),
           );
-          // Refresh floors list
           this.loadData();
         },
-        error: () => {
+        error: (err) => {
           this.saving.set(false);
-          this.snackBar.open('Failed to save positions', 'Close', {
-            duration: 3000,
+          // e.g. "Leg Curl #2 is already on Level 3"; the draft stays, so nothing is lost
+          this.snackBar.open(err.error?.message || 'Failed to save positions', 'Close', {
+            duration: 5000,
           });
         },
       });

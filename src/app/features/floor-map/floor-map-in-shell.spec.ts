@@ -31,9 +31,7 @@ describe('Floor map in the dashboard', () => {
   afterEach(() => frame?.setAttribute('style', frameStyle));
 
   it('keeps the map inside the window, so Fit shows the floor', async () => {
-    const service = jasmine.createSpyObj<FloorPlanService>('FloorPlanService', ['getAll', 'getUnassignedEquipment'], {
-      local: signal(false),
-    });
+    const service = jasmine.createSpyObj<FloorPlanService>('FloorPlanService', ['getAll', 'getUnassignedEquipment']);
     service.getAll.and.returnValue(of([floor]));
     service.getUnassignedEquipment.and.returnValue(of(unassigned));
     TestBed.configureTestingModule({

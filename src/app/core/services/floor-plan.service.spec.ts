@@ -7,7 +7,7 @@ describe('FloorPlanService', () => {
   it("saves a floor's whole list of copies, each as its machine and number", () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
-    const copies = [{ equipmentId: 42, copy: 2, floorX: 100, floorY: 120 }];
+    const copies = [{ equipmentId: 42, copy: 2, floorX: 100, floorY: 120, floorSize: 40 }];
 
     TestBed.inject(FloorPlanService).updateEquipmentPositions(7, copies).subscribe();
 

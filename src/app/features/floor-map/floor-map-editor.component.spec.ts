@@ -99,13 +99,13 @@ describe('Floor map editor', () => {
     fixture.detectChanges();
 
     expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
-      { equipmentId: 42, copy: 1, floorX: 480, floorY: 151 },
+      { equipmentId: 42, copy: 1, floorX: 480, floorY: 151, floorSize: 40 },
     ]);
     expect(editor.hasUnsavedChanges()).toBeFalse();
   });
 
   it('centres the machine icon in its circle, on the map and in the list', () => {
-    editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: false }]);
+    editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, size: 40, isDirty: false }]);
     fixture.detectChanges();
     const icons = [
       el().querySelector<HTMLElement>('.cursor-grab.select-none mat-icon')!,
@@ -177,8 +177,8 @@ describe('Floor map editor', () => {
 
       saveButton().click();
       expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
-        { equipmentId: 42, copy: 2, floorX: 100, floorY: 100 },
-        { equipmentId: 42, copy: 3, floorX: 200, floorY: 120 },
+        { equipmentId: 42, copy: 2, floorX: 100, floorY: 100, floorSize: 40 },
+        { equipmentId: 42, copy: 3, floorX: 200, floorY: 120, floorSize: 40 },
       ]);
     });
 
@@ -256,6 +256,117 @@ describe('Floor map editor', () => {
       expect(names()).toEqual(['Squat Rack #2']);
     });
 
+    describe('size', () => {
+      beforeEach(() => {
+        service.getAll.and.returnValue(of([{ ...floor, equipment: [copyOf(rack, 2, 7, 100, 100)] }, level2]));
+        editor.loadData();
+        fixture.detectChanges();
+      });
+      const circle = (i = 0) => markers()[i].querySelector<HTMLElement>('.rounded-full')!;
+      const sizeValue = () => el().querySelector('[data-testid="size-value"]')?.textContent?.trim();
+      const sizeButton = (which: 'up' | 'down') => el().querySelector<HTMLButtonElement>(`[data-testid="size-${which}"]`)!;
+      // Presses on the first copy with a modifier at floor pixel (fromX, 100), moves to each x, and lets go.
+      const resize = (mod: MouseEventInit, fromX: number, ...toX: number[]) => {
+        const at = (x: number) => ({ clientX: canvas().left + x, clientY: canvas().top + 100 });
+        markers()[0].dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, ...mod, ...at(fromX) }));
+        for (const x of toX) document.dispatchEvent(new MouseEvent('mousemove', { ...mod, ...at(x) }));
+        document.dispatchEvent(new MouseEvent('mouseup', at(toX[toX.length - 1] ?? fromX)));
+        fixture.detectChanges();
+      };
+
+      it('Ctrl-drag resizes a copy without moving it, its edge following the pointer, as one undo step', () => {
+        expect(circle().style.width).toBe('40px');
+        resize({ ctrlKey: true }, 120, 140, 130); // grabbed at the edge (20 from the centre), let go 30 out
+        const eq = editor.canvasEquipment()[0];
+        expect([eq.size, eq.canvasX, eq.canvasY]).toEqual([60, 100, 100]);
+        expect(circle().style.width).toBe('60px');
+        expect(circle().style.height).toBe('60px');
+        expect(markers()[0].style.left).toBe('70px'); // still centred on its spot
+        expect(sizeValue()).toBe('150%');
+        expect(editor.hasUnsavedChanges()).toBeTrue();
+
+        key('z', { ctrlKey: true });
+        expect(editor.canvasEquipment()[0].size).toBe(40);
+        expect(editor.hasUnsavedChanges()).toBeFalse();
+
+        resize({ metaKey: true }, 120, 100); // ⌘-drag too, here to the centre: as small as it goes
+        expect(editor.canvasEquipment()[0].size).toBe(20);
+        resize({ ctrlKey: true }, 110, 900);
+        expect(editor.canvasEquipment()[0].size).toBe(160); // as big as it goes
+
+        saveButton().click();
+        expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
+          { equipmentId: 42, copy: 2, floorX: 100, floorY: 100, floorSize: 160 },
+        ]);
+      });
+
+      it("a plain drag still moves it, and Ctrl-click doesn't open the Mac's right-click menu", () => {
+        resize({}, 100, 150);
+        expect(editor.canvasEquipment()[0]).toEqual(jasmine.objectContaining({ size: 40, canvasX: 150 }));
+        const menu = (init: MouseEventInit) => {
+          const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...init });
+          markers()[0].dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        expect(menu({ ctrlKey: true })).toBeTrue();
+        expect(menu({})).toBeFalse();
+      });
+
+      it('the size buttons do it without dragging, from 50% to 400%, and move a copy in from the edge', () => {
+        service.getAll.and.returnValue(of([{ ...floor, equipment: [copyOf(rack, 2, 7, 30, 300)] }, level2]));
+        editor.loadData();
+        fixture.detectChanges();
+        expect(el().querySelector('[data-testid="copy-size"]')).toBeNull(); // nothing selected
+        grab(markers()[0]);
+        expect(el().querySelector('[data-testid="copy-size"]')!.textContent).toContain('Squat Rack #2');
+        expect(sizeValue()).toBe('100%');
+
+        sizeButton('up').click();
+        fixture.detectChanges();
+        expect(editor.canvasEquipment()[0].size).toBe(50);
+        expect(sizeValue()).toBe('125%');
+        undoButton()!.click();
+        fixture.detectChanges();
+        expect(editor.canvasEquipment()[0].size).toBe(40);
+
+        sizeButton('down').click();
+        sizeButton('down').click();
+        fixture.detectChanges();
+        expect(sizeValue()).toBe('50%');
+        expect(sizeButton('down').disabled).toBeTrue();
+
+        for (let i = 0; i < 14; i++) sizeButton('up').click();
+        fixture.detectChanges();
+        expect(sizeValue()).toBe('400%');
+        expect(sizeButton('up').disabled).toBeTrue();
+        // 160 wide at x 30 would cross the floor's left edge, so it moved in
+        expect(editor.canvasEquipment()[0]).toEqual(jasmine.objectContaining({ canvasX: 80, canvasY: 300 }));
+      });
+
+      it('loads a saved size, keeps it on a Ctrl+D duplicate, and gives old drafts the default', () => {
+        service.getAll.and.returnValue(of([{ ...floor, equipment: [{ ...copyOf(rack, 2, 7, 100, 100), floorSize: 80 }] }, level2]));
+        editor.loadData();
+        fixture.detectChanges();
+        expect(circle().style.width).toBe('80px');
+        grab(markers()[0]);
+        key('d', { ctrlKey: true });
+        expect(editor.canvasEquipment()[1]).toEqual(jasmine.objectContaining({ size: 80, canvasX: 160, canvasY: 160 }));
+        saveButton().click();
+        expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
+          { equipmentId: 42, copy: 2, floorX: 100, floorY: 100, floorSize: 80 },
+          { equipmentId: 42, copy: 3, floorX: 160, floorY: 160, floorSize: 80 },
+        ]);
+
+        // A draft saved before copies had sizes
+        const old = { ...copyOf(rack, 4, 7, 300, 300), canvasX: 300, canvasY: 300, isDirty: true };
+        localStorage.setItem('floorMap.draft.7', JSON.stringify({ equipment: [old], removed: false }));
+        editor.loadData();
+        fixture.detectChanges();
+        expect(editor.canvasEquipment()[0]).toEqual(jasmine.objectContaining({ name: 'Squat Rack #4', size: 40 }));
+        expect(circle().style.width).toBe('40px');
+      });
+    });
+
     describe('undo', () => {
       beforeEach(() => {
         service.getAll.and.returnValue(of([{ ...floor, equipment: [copyOf(rack, 2, 7, 100, 100)] }, level2]));
@@ -325,7 +436,7 @@ describe('Floor map editor', () => {
 
         saveButton().click();
         fixture.detectChanges();
-        expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [{ equipmentId: 42, copy: 2, floorX: 100, floorY: 100 }]);
+        expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [{ equipmentId: 42, copy: 2, floorX: 100, floorY: 100, floorSize: 40 }]);
         expect(draftOf(7)).toBeNull();
         expect(service.getAll).toHaveBeenCalledTimes(3); // the page load, this describe's reload, and the one after Save
       });
@@ -581,8 +692,8 @@ describe('Floor map editor', () => {
       } as DragEvent);
       editor.savePositions();
       expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(9, [
-        { equipmentId: 43, copy: 1, floorX: 700, floorY: 200 },
-        { equipmentId: 42, copy: 1, floorX: 610, floorY: 110 },
+        { equipmentId: 43, copy: 1, floorX: 700, floorY: 200, floorSize: 40 },
+        { equipmentId: 42, copy: 1, floorX: 610, floorY: 110, floorSize: 40 },
       ]);
     });
 
@@ -595,7 +706,7 @@ describe('Floor map editor', () => {
       expect(editor.pan()).toEqual({ x: -240, y: -260 });
 
       // A placed machine: dragging it 60 screen px at 200% moves it 30 floor px, and the map stays put.
-      editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, isDirty: false }]);
+      editor.canvasEquipment.set([{ ...rack, floorPlanId: 7, canvasX: 100, canvasY: 100, size: 40, isDirty: false }]);
       fixture.detectChanges();
       const marker = el().querySelector<HTMLElement>('.cursor-grab.select-none')!;
       const [mx, my] = screen(100, 100);

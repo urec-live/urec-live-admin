@@ -26,6 +26,8 @@ export interface FloorPlanEquipment {
   /** Copies on a floor map only: the machine (catalog type) this is a copy of, and its number. */
   typeId?: number | null;
   copy?: number | null;
+  /** A copy's marker width in floor pixels; null for the default. */
+  floorSize?: number | null;
 }
 
 /** The status the backend gives copies, which are spots on a map, not machines with live status. */
@@ -50,10 +52,11 @@ export interface CreateFloorPlanRequest {
   floorNumber: number;
 }
 
-/** One copy in a floor's save: `equipmentId` is its machine (type), `copy` its number. */
+/** One copy in a floor's save: `equipmentId` is its machine (type), `copy` its number, `floorSize` its marker width. */
 export interface EquipmentPosition {
   equipmentId: number;
   copy: number;
   floorX: number;
   floorY: number;
+  floorSize: number;
 }

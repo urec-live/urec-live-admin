@@ -56,8 +56,15 @@ import {
 interface CanvasEquipment extends FloorPlanEquipment {
   canvasX: number;
   canvasY: number;
+  /** Its marker's width in floor pixels (`floorSize` is the saved one). */
+  size: number;
   isDirty: boolean;
 }
+
+/** A copy's marker width in floor pixels: the default, and the backend's limits (EquipmentPlacements). */
+const MARKER_SIZE = 40;
+const MIN_SIZE = 20;
+const MAX_SIZE = 160;
 
 /** A floor's unsaved copies, kept in this browser until Save or Discard: `floorMap.draft.<floor id>`. */
 interface Draft {
@@ -376,14 +383,18 @@ const DRAFT_KEY = 'floorMap.draft.';
                     @for (eq of canvasEquipment(); track eq.id) {
                       <div
                         class="absolute cursor-grab active:cursor-grabbing select-none group"
-                        [style.left.px]="eq.canvasX - view().x - 20"
-                        [style.top.px]="eq.canvasY - view().y - 20"
+                        [style.left.px]="eq.canvasX - view().x - eq.size / 2"
+                        [style.top.px]="eq.canvasY - view().y - eq.size / 2"
                         (mousedown)="startDragOnCanvas($event, eq)"
                         (click)="$event.stopPropagation()"
+                        (contextmenu)="$event.ctrlKey ? $event.preventDefault() : null"
                       >
+                        <!-- On a Mac Ctrl-click is a right click: no menu, so Ctrl-drag resizes there too -->
                         <div class="relative">
                           <div
-                            class="w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-md transition-transform group-hover:scale-110"
+                            class="rounded-full flex items-center justify-center text-white text-xs font-bold shadow-md transition-transform group-hover:scale-110"
+                            [style.width.px]="eq.size"
+                            [style.height.px]="eq.size"
                             [class.animate-pulse]="focusedId() === eq.id"
                             [class.bg-green-500]="eq.status === 'Available'"
                             [class.bg-red-500]="eq.status === 'In Use'"
@@ -397,7 +408,10 @@ const DRAFT_KEY = 'floorMap.draft.';
                             [attr.data-testid]="selectedId() === eq.id ? 'selected-copy' : null"
                           >
                             <!-- Box as big as the glyph: a mat-icon stays 24 px with its glyph at the left, so a smaller font sits off centre -->
-                            <mat-icon style="font-size: 16px; width: 16px; height: 16px"
+                            <mat-icon
+                              [style.font-size.px]="eq.size * 0.4"
+                              [style.width.px]="eq.size * 0.4"
+                              [style.height.px]="eq.size * 0.4"
                               >fitness_center</mat-icon
                             >
                           </div>
@@ -458,6 +472,33 @@ const DRAFT_KEY = 'floorMap.draft.';
                       (ngModelChange)="search($event)"
                       (keydown.enter)="focusFirstMatch()"
                     />
+                    <!-- The size of the selected copy: the buttons do what Ctrl-drag does, without dragging -->
+                    @if (selectedCopy(); as sel) {
+                      <div class="mt-2 flex items-center gap-1 text-xs text-gray-600" data-testid="copy-size">
+                        <span class="flex-1 truncate" [title]="sel.name">{{ sel.name }}</span>
+                        <button
+                          type="button"
+                          class="w-6 h-6 rounded border border-gray-200 hover:bg-gray-100 disabled:opacity-60"
+                          aria-label="Smaller"
+                          data-testid="size-down"
+                          [disabled]="sel.size <= minSize"
+                          (click)="resizeBy(-10)"
+                        >
+                          −
+                        </button>
+                        <span class="w-10 text-center" aria-live="polite" data-testid="size-value">{{ percent(sel) }}%</span>
+                        <button
+                          type="button"
+                          class="w-6 h-6 rounded border border-gray-200 hover:bg-gray-100 disabled:opacity-60"
+                          aria-label="Bigger"
+                          data-testid="size-up"
+                          [disabled]="sel.size >= maxSize"
+                          (click)="resizeBy(10)"
+                        >
+                          +
+                        </button>
+                      </div>
+                    }
                   </div>
                   <div class="flex-1 overflow-y-auto p-2 space-y-1">
                     <!-- Searching: machines already on a floor come first; clicking one shows it on the map -->
@@ -518,7 +559,8 @@ const DRAFT_KEY = 'floorMap.draft.';
                       } @else {
                         <div class="text-[10px] text-gray-400">
                           Drag onto the floor, or click to add copies one click at a time.
-                          Select a copy: Delete removes it, Ctrl+D duplicates it, or drag it back here.
+                          Select a copy: Delete removes it, Ctrl+D duplicates it, Ctrl-drag resizes it,
+                          or drag it back here.
                         </div>
                       }
                     </div>
@@ -770,8 +812,9 @@ export class FloorMapEditorComponent implements OnInit {
       } else a.points?.forEach((p) => add(p.x, p.y, 40));
     }
     if (!xs.length) return { x: 0, y: 0, width: floor.width, height: floor.height };
-    // 20 px: the gap a drag keeps from the edge, so saving a machine there doesn't widen the view
-    for (const eq of floor.equipment) if (eq.floorX != null && eq.floorY != null) add(eq.floorX, eq.floorY, 20);
+    // Half a marker: the gap a drag keeps from the edge, so saving a machine there doesn't widen the view
+    for (const eq of floor.equipment)
+      if (eq.floorX != null && eq.floorY != null) add(eq.floorX, eq.floorY, (eq.floorSize ?? MARKER_SIZE) / 2);
     const x = Math.max(0, Math.min(...xs));
     const y = Math.max(0, Math.min(...ys));
     return {
@@ -1068,7 +1111,7 @@ export class FloorMapEditorComponent implements OnInit {
     const draft = this.readDraft(floor.id);
     if (draft) {
       this.removedUnsaved.set(draft.removed);
-      this.canvasEquipment.set(draft.equipment);
+      this.canvasEquipment.set(draft.equipment.map((eq) => ({ ...eq, size: eq.size ?? MARKER_SIZE }))); // drafts from before sizes
       this.snackBar.open(`Restored your unsaved changes on ${floor.name}`, 'Close', { duration: 4000 });
       return;
     }
@@ -1079,6 +1122,7 @@ export class FloorMapEditorComponent implements OnInit {
         ...eq,
         canvasX: eq.floorX ?? v.x + v.width / 2,
         canvasY: eq.floorY ?? v.y + v.height / 2,
+        size: eq.floorSize ?? MARKER_SIZE,
         isDirty: false,
       })),
     );
@@ -1222,12 +1266,13 @@ export class FloorMapEditorComponent implements OnInit {
     };
   }
 
-  /** Keeps a marker 20 px inside the shown part of the floor. */
-  private clampToView(x: number, y: number) {
+  /** Keeps a marker `size` wide inside the shown part of the floor. */
+  private clampToView(x: number, y: number, size = MARKER_SIZE) {
     const v = this.view();
+    const half = size / 2;
     return {
-      canvasX: Math.max(v.x + 20, Math.min(x, v.x + v.width - 20)),
-      canvasY: Math.max(v.y + 20, Math.min(y, v.y + v.height - 20)),
+      canvasX: Math.max(v.x + half, Math.min(x, v.x + v.width - half)),
+      canvasY: Math.max(v.y + half, Math.min(y, v.y + v.height - half)),
     };
   }
 
@@ -1235,8 +1280,11 @@ export class FloorMapEditorComponent implements OnInit {
 
   /** The catalog machine stamp mode adds on each click of the floor. */
   stamp = signal<FloorPlanEquipment | null>(null);
-  /** The copy Delete and Ctrl+D act on. */
+  /** The copy Delete, Ctrl+D and the size buttons act on. */
   selectedId = signal<number | null>(null);
+  selectedCopy = computed(() => this.canvasEquipment().find((e) => e.id === this.selectedId()) ?? null);
+  readonly minSize = MIN_SIZE;
+  readonly maxSize = MAX_SIZE;
   /** Whether the last pan or machine drag moved, so the click that ends it doesn't stamp. */
   private moved = false;
 
@@ -1271,6 +1319,7 @@ export class FloorMapEditorComponent implements OnInit {
     );
     let copy = 1;
     while (taken.has(copy)) copy++;
+    const size = (type as Partial<CanvasEquipment>).size ?? MARKER_SIZE; // a duplicate keeps its size
     const copyEq: CanvasEquipment = {
       ...type,
       id: -(typeId * 1000 + copy),
@@ -1281,7 +1330,8 @@ export class FloorMapEditorComponent implements OnInit {
       floorX: null,
       floorY: null,
       floorPlanId: current,
-      ...this.clampToView(x, y),
+      size,
+      ...this.clampToView(x, y, size),
       isDirty: true,
     };
     this.canvasEquipment.update((list) => [...list, copyEq]);
@@ -1331,14 +1381,14 @@ export class FloorMapEditorComponent implements OnInit {
       event.preventDefault();
       return this.undo();
     }
-    const eq = this.canvasEquipment().find((e) => e.id === this.selectedId());
+    const eq = this.selectedCopy();
     if (!eq) return;
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       this.removeCopy(eq);
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
       event.preventDefault(); // not the browser's bookmark shortcut
-      this.addCopy(eq, eq.canvasX + 30, eq.canvasY + 30);
+      this.addCopy(eq, eq.canvasX + eq.size * 0.75, eq.canvasY + eq.size * 0.75); // 30 px at the default size
     }
   }
 
@@ -1347,9 +1397,10 @@ export class FloorMapEditorComponent implements OnInit {
   startDragOnCanvas(event: MouseEvent, eq: CanvasEquipment) {
     event.preventDefault();
     event.stopPropagation(); // dragging a machine, not panning the map
-    this.activeDragEq = eq;
     this.moved = false;
     this.selectedId.set(eq.id);
+    if (event.ctrlKey || event.metaKey) return this.startResize(event, eq);
+    this.activeDragEq = eq;
 
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
     const zoom = this.zoom();
@@ -1363,8 +1414,9 @@ export class FloorMapEditorComponent implements OnInit {
       this.moved = true;
       const newX = (e.clientX - rect.left) / zoom + v.x - this.dragOffsetX;
       const newY = (e.clientY - rect.top) / zoom + v.y - this.dragOffsetY;
-      const clampedX = Math.max(v.x + 20, Math.min(newX, v.x + v.width - 20));
-      const clampedY = Math.max(v.y + 20, Math.min(newY, v.y + v.height - 20));
+      const half = eq.size / 2;
+      const clampedX = Math.max(v.x + half, Math.min(newX, v.x + v.width - half));
+      const clampedY = Math.max(v.y + half, Math.min(newY, v.y + v.height - half));
 
       this.canvasEquipment.update((list) =>
         list.map((item) =>
@@ -1390,6 +1442,52 @@ export class FloorMapEditorComponent implements OnInit {
     document.addEventListener('mouseup', onUp);
   }
 
+  /**
+   * Ctrl-drag (⌘-drag on a Mac) resizes a copy instead of moving it. Its edge follows the pointer, so
+   * dragging away from its centre grows it and dragging towards the centre shrinks it.
+   */
+  private startResize(event: MouseEvent, eq: CanvasEquipment) {
+    const distance = (e: MouseEvent) => {
+      const p = this.floorPoint(e);
+      return Math.hypot(p.x - eq.canvasX, p.y - eq.canvasY);
+    };
+    const from = distance(event);
+    const onMove = (e: MouseEvent) => {
+      if (!this.moved) this.record(); // one undo step per resize
+      this.moved = true;
+      this.setSize(eq.id, eq.size + 2 * (distance(e) - from));
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  /** A copy's size as a percentage of the default (a pipe would add number formatting to the initial bundle). */
+  percent(eq: CanvasEquipment) {
+    return Math.round((eq.size * 100) / MARKER_SIZE);
+  }
+
+  /** The size buttons: the selected copy one step smaller or bigger, as one undo step. */
+  resizeBy(step: number) {
+    const eq = this.selectedCopy();
+    if (!eq) return;
+    this.record();
+    this.setSize(eq.id, eq.size + step);
+  }
+
+  /** Sets a copy's marker width (MIN_SIZE to MAX_SIZE), moving it in if it would cross the edge of the view. */
+  private setSize(id: number, size: number) {
+    const s = Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, size)));
+    this.canvasEquipment.update((list) =>
+      list.map((e) =>
+        e.id === id && e.size !== s ? { ...e, size: s, ...this.clampToView(e.canvasX, e.canvasY, s), isDirty: true } : e,
+      ),
+    );
+  }
+
   removeFromFloor(eq: CanvasEquipment, event: Event) {
     event.stopPropagation();
     this.removeCopy(eq);
@@ -1407,6 +1505,7 @@ export class FloorMapEditorComponent implements OnInit {
       copy: eq.copy!,
       floorX: Math.round(eq.canvasX),
       floorY: Math.round(eq.canvasY),
+      floorSize: eq.size,
     }));
 
     this.floorPlanService

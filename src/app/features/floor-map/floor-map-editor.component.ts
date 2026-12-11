@@ -156,7 +156,7 @@ const DRAFT_KEY = 'floorMap.draft.';
                   >
                     <button
                       mat-icon-button
-                      class="!w-7 !h-7"
+                      class="!w-7 !h-7 !p-0.5"
                       (click)="editFloor(floor, $event)"
                       matTooltip="Edit floor"
                     >
@@ -164,7 +164,7 @@ const DRAFT_KEY = 'floorMap.draft.';
                     </button>
                     <button
                       mat-icon-button
-                      class="!w-7 !h-7"
+                      class="!w-7 !h-7 !p-0.5"
                       (click)="deleteFloor(floor, $event)"
                       matTooltip="Delete floor"
                     >

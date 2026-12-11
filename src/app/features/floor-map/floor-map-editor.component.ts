@@ -38,6 +38,7 @@ import {
 } from '@angular/cdk/drag-drop';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
 import { EquipmentService } from '../../core/services/equipment.service';
+import { EquipmentStatus } from '../../core/models/equipment.model';
 import {
   EquipmentFormComponent,
   EquipmentFormData,
@@ -496,6 +497,28 @@ const DRAFT_KEY = 'floorMap.draft.';
                           (click)="resizeBy(10)"
                         >
                           +
+                        </button>
+                      </div>
+                      <!-- What the copy is: another machine type (saved on Save), or its machine's details (saved at once) -->
+                      <div class="mt-2 flex items-center gap-1 text-xs">
+                        <select
+                          class="flex-1 min-w-0 px-2 py-1 border border-gray-200 rounded bg-white"
+                          aria-label="Machine type"
+                          data-testid="copy-type"
+                          [ngModel]="sel.typeId ?? sel.id"
+                          (ngModelChange)="changeType($event)"
+                        >
+                          @for (type of unassignedEquipment(); track type.id) {
+                            <option [ngValue]="type.id">{{ type.name }}</option>
+                          }
+                        </select>
+                        <button
+                          type="button"
+                          class="px-2 py-1 rounded border border-gray-200 hover:bg-gray-100 whitespace-nowrap"
+                          data-testid="edit-type"
+                          (click)="editType(sel)"
+                        >
+                          Edit type
                         </button>
                       </div>
                     }
@@ -1309,16 +1332,7 @@ export class FloorMapEditorComponent implements OnInit {
     this.record();
     const typeId = type.typeId ?? type.id;
     const current = this.selectedFloor()!.id;
-    const others = this.floors()
-      .filter((f) => f.id !== current)
-      .flatMap((f) => [...f.equipment, ...(this.readDraft(f.id)?.equipment ?? [])]);
-    const taken = new Set(
-      [...others, ...this.canvasEquipment()]
-        .filter((eq) => eq.typeId === typeId)
-        .map((eq) => eq.copy),
-    );
-    let copy = 1;
-    while (taken.has(copy)) copy++;
+    const copy = this.freeCopy(typeId);
     const size = (type as Partial<CanvasEquipment>).size ?? MARKER_SIZE; // a duplicate keeps its size
     const copyEq: CanvasEquipment = {
       ...type,
@@ -1336,6 +1350,79 @@ export class FloorMapEditorComponent implements OnInit {
     };
     this.canvasEquipment.update((list) => [...list, copyEq]);
     this.selectedId.set(copyEq.id);
+  }
+
+  /** The smallest number machine `typeId` has free on any floor: saved, in another floor's draft, or on this one. */
+  private freeCopy(typeId: number) {
+    const current = this.selectedFloor()!.id;
+    const others = this.floors()
+      .filter((f) => f.id !== current)
+      .flatMap((f) => [...f.equipment, ...(this.readDraft(f.id)?.equipment ?? [])]);
+    const taken = new Set(
+      [...others, ...this.canvasEquipment()]
+        .filter((eq) => eq.typeId === typeId)
+        .map((eq) => eq.copy),
+    );
+    let copy = 1;
+    while (taken.has(copy)) copy++;
+    return copy;
+  }
+
+  /**
+   * The Type dropdown: the selected copy becomes a copy of another machine, numbered like a new one,
+   * in the same spot and size, as one undo step. The database changes on Save, like any other change.
+   */
+  changeType(typeId: number) {
+    const eq = this.selectedCopy();
+    const type = this.unassignedEquipment().find((t) => t.id === typeId);
+    if (!eq || !type || typeId === (eq.typeId ?? eq.id)) return;
+    this.record();
+    const copy = this.freeCopy(typeId);
+    const id = -(typeId * 1000 + copy);
+    this.canvasEquipment.update((list) =>
+      list.map((e) =>
+        e.id !== eq.id ? e : {
+          ...e, id, typeId, copy, code: type.code, exercise: type.exercise, name: `${type.name} #${copy}`,
+          floorX: null, floorY: null, isDirty: true, // a new copy: the old one goes on Save
+        },
+      ),
+    );
+    if (eq.floorX != null) this.removedUnsaved.set(true); // the old copy was saved, so the floor needs saving
+    this.selectedId.set(id);
+  }
+
+  /**
+   * Edit type: the selected copy's machine (name, code, status) in the Equipment page's form, saved at once.
+   * Its copies on the map take the new name; the catalog reloads, so the floor's unsaved copies stay.
+   */
+  editType(eq: CanvasEquipment) {
+    const type = this.unassignedEquipment().find((t) => t.id === (eq.typeId ?? eq.id));
+    if (!type) return;
+    const data: EquipmentFormData = {
+      equipment: { name: type.name, code: type.code, status: type.status as EquipmentStatus },
+    };
+    this.dialog
+      .open(EquipmentFormComponent, { data, width: '480px' })
+      .afterClosed()
+      .subscribe((form) => {
+        if (!form) return;
+        this.equipmentService
+          .update(type.id, form)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (saved) => {
+              const rename = <T extends FloorPlanEquipment>(e: T): T =>
+                e.typeId === saved.id ? { ...e, code: saved.code, name: `${saved.name} #${e.copy}` } : e;
+              this.canvasEquipment.update((list) => list.map(rename));
+              this.floors.update((floors) => floors.map((f) => ({ ...f, equipment: f.equipment.map(rename) })));
+              this.snackBar.open(`${saved.name} saved`, undefined, { duration: 2000 });
+              this.loadUnassigned();
+            },
+            // e.g. the machine was deleted meanwhile
+            error: (err) =>
+              this.snackBar.open(err.error?.message || 'Failed to save equipment', 'Dismiss', { duration: 3000 }),
+          });
+      });
   }
 
   /** Takes a copy off the floor; the database changes on Save. `record: false` when a drag already recorded it. */

@@ -52,7 +52,7 @@ describe('Floor map editor', () => {
     service.getUnassignedEquipment.and.returnValue(of([rack]));
     service.updateEquipmentPositions.and.returnValue(of(floor));
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
-    equipment = jasmine.createSpyObj<EquipmentService>('EquipmentService', ['create']);
+    equipment = jasmine.createSpyObj<EquipmentService>('EquipmentService', ['create', 'update']);
     await TestBed.configureTestingModule({
       imports: [FloorMapEditorComponent],
       providers: [
@@ -254,6 +254,106 @@ describe('Floor map editor', () => {
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
       expect(names()).toEqual(['Squat Rack #2']);
+    });
+
+    describe('type', () => {
+      const bench: FloorPlanEquipment = { ...rack, id: 43, code: 'BP1', name: 'Flat Bench', exercise: 'Bench Press' };
+      const typeSelect = () => el().querySelector<HTMLSelectElement>('[data-testid="copy-type"]')!;
+      const shownType = () => typeSelect().selectedOptions[0]?.textContent?.trim();
+      const pick = (name: string) => {
+        const select = typeSelect();
+        select.value = Array.from(select.options).find((o) => o.textContent?.trim() === name)!.value;
+        select.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+      };
+      const editTypeButton = () => el().querySelector<HTMLButtonElement>('[data-testid="edit-type"]')!;
+      const form = { name: 'Power Rack', status: 'Available' as const }; // editing leaves the code out
+      let open: jasmine.Spy;
+
+      beforeEach(() => {
+        // Saved here: Squat Rack #2, 60 wide. Level 2 has Squat Rack #1 and Flat Bench #1.
+        const level2WithBench = { ...level2, equipment: [...level2.equipment, copyOf(bench, 1, 8, 600, 300)] };
+        service.getAll.and.returnValue(
+          of([{ ...floor, equipment: [{ ...copyOf(rack, 2, 7, 300, 300), floorSize: 60 }] }, level2WithBench]));
+        service.getUnassignedEquipment.and.returnValue(of([rack, bench]));
+        editor.loadData();
+        fixture.detectChanges();
+        open = spyOn((editor as any).dialog, 'open');
+      });
+
+      it('shows only for a selected copy, listing every machine with its own selected', async () => {
+        expect(el().querySelector('[data-testid="copy-type"]')).toBeNull();
+        grab(markers()[0]);
+        await fixture.whenStable(); // ngModel writes the select's value after a tick
+        expect(Array.from(typeSelect().options).map((o) => o.textContent?.trim())).toEqual(['Squat Rack', 'Flat Bench']);
+        expect(shownType()).toBe('Squat Rack');
+      });
+
+      it('turns the copy into the next free copy of another machine, in place, as one undo step, saved on Save', async () => {
+        grab(markers()[0]);
+        await fixture.whenStable();
+        pick('Flat Bench');
+
+        expect(editor.canvasEquipment()).toEqual([jasmine.objectContaining({
+          id: -43002, typeId: 43, copy: 2, name: 'Flat Bench #2', code: 'BP1', exercise: 'Bench Press',
+          canvasX: 300, canvasY: 300, size: 60, isDirty: true,
+        })]); // #1 is on Level 2
+        expect(el().querySelector('[data-testid="copy-size"]')!.textContent).toContain('Flat Bench #2'); // still selected
+        expect(editor.hasUnsavedChanges()).toBeTrue();
+        expect(service.updateEquipmentPositions).not.toHaveBeenCalled();
+
+        undoButton()!.click();
+        fixture.detectChanges();
+        expect(names()).toEqual(['Squat Rack #2']);
+        expect(editor.hasUnsavedChanges()).toBeFalse();
+
+        pick('Flat Bench');
+        pick('Flat Bench'); // the same machine again changes nothing
+        expect(names()).toEqual(['Flat Bench #2']);
+        saveButton().click();
+        expect(service.updateEquipmentPositions).toHaveBeenCalledOnceWith(7, [
+          { equipmentId: 43, copy: 2, floorX: 300, floorY: 300, floorSize: 60 },
+        ]); // Squat Rack #2 is gone
+      });
+
+      it("Edit type saves the machine at once and renames its copies on every floor, keeping unsaved changes", () => {
+        drop(100, 100); // Squat Rack #3, unsaved
+        grab(markers()[0]);
+        open.and.returnValue({ afterClosed: () => of(form) });
+        equipment.update.and.returnValue(of({ id: 42, code: 'SQ1', ...form } as any));
+        service.getUnassignedEquipment.and.returnValue(of([{ ...rack, ...form }, bench]));
+        const floorLoads = service.getAll.calls.count();
+
+        editTypeButton().click();
+        fixture.detectChanges();
+
+        expect(open).toHaveBeenCalledWith(EquipmentFormComponent, jasmine.objectContaining({
+          data: { equipment: { name: 'Squat Rack', code: 'SQ1', status: 'Available' } },
+        }));
+        expect(equipment.update).toHaveBeenCalledOnceWith(42, form);
+        expect(names()).toEqual(['Power Rack #2', 'Power Rack #3']);
+        expect(editor.floors()[1].equipment.map((e) => e.name)).toEqual(['Power Rack #1', 'Flat Bench #1']);
+        expect(editor.unassignedEquipment().map((e) => e.name)).toEqual(['Power Rack', 'Flat Bench']);
+        expect(snackBar.open).toHaveBeenCalledWith('Power Rack saved', undefined, { duration: 2000 });
+        expect(service.getAll.calls.count()).toBe(floorLoads); // the floor didn't reload
+        expect(editor.hasUnsavedChanges()).toBeTrue();
+        expect(editor.canvasEquipment()[1].isDirty).toBeTrue();
+      });
+
+      it("Edit type changes nothing when cancelled, and shows the backend's reason when the save fails", () => {
+        grab(markers()[0]);
+        open.and.returnValue({ afterClosed: () => of(undefined) });
+        editTypeButton().click();
+        expect(equipment.update).not.toHaveBeenCalled();
+
+        open.and.returnValue({ afterClosed: () => of(form) });
+        equipment.update.and.returnValue(
+          throwError(() => ({ error: { message: 'Equipment not found with id: 42' } })));
+        editTypeButton().click();
+        fixture.detectChanges();
+        expect(snackBar.open).toHaveBeenCalledWith('Equipment not found with id: 42', 'Dismiss', { duration: 3000 });
+        expect(names()).toEqual(['Squat Rack #2']);
+      });
     });
 
     describe('size', () => {

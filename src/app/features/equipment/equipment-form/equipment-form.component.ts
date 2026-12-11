@@ -21,7 +21,8 @@ import {
 } from '../../../core/models/equipment.model';
 
 export interface EquipmentFormData {
-  equipment?: Equipment;
+  /** The machine to edit (the Floor Map's catalog has only these fields); none adds one. */
+  equipment?: Pick<Equipment, 'name' | 'code' | 'status'>;
 }
 
 @Component({
@@ -50,7 +51,7 @@ export interface EquipmentFormData {
         <mat-form-field appearance="outline">
           <mat-label>Code (QR Identifier)</mat-label>
           <input matInput formControlName="code" placeholder="e.g. TRM-001" />
-          <mat-hint>Unique identifier used for QR check-in/out</mat-hint>
+          <mat-hint>{{ isEdit ? "Can't be changed: QR stickers use it" : 'Unique identifier used for QR check-in/out' }}</mat-hint>
           @if (form.controls['code'].hasError('required')) {
             <mat-error>Code is required</mat-error>
           }
@@ -97,7 +98,8 @@ export class EquipmentFormComponent implements OnInit {
   ngOnInit(): void {
     this.form = this.fb.group({
       name: [this.data.equipment?.name ?? '', Validators.required],
-      code: [this.data.equipment?.code ?? '', Validators.required],
+      // The backend keeps a machine's code (printed QR stickers use it), so editing shows it greyed out and leaves it out
+      code: [{ value: this.data.equipment?.code ?? '', disabled: this.isEdit }, Validators.required],
       status: [this.data.equipment?.status ?? 'Available', Validators.required],
     });
   }

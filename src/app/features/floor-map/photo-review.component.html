@@ -1,0 +1,370 @@
+<header>
+  <button (click)="closeReview.emit()" [disabled]="busy">← Floor map</button>
+  <h1>{{ floor.name }} <small>Photo review</small></h1>
+  <span class="space"></span>
+  <input type="file" accept=".zip" #file hidden (change)="load(file)" />
+  <button (click)="file.click()" [disabled]="busy || !ctx">Import ZIP</button>
+  @if (d) {
+    <button (click)="download()" [disabled]="busy">Backup</button>
+    <button (click)="discard()" [disabled]="busy">Discard</button>
+    <button class="primary" [disabled]="busy || !ready" (click)="submit()">
+      Review & publish
+    </button>
+  }
+</header>
+@if (message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+@if (busy) {
+  <p class="notice" role="status">Working…</p>
+}
+@if (stale) {
+  <p class="error">
+    The published floor or catalog changed.
+    <button (click)="sync()">Reconcile with published data</button>
+  </p>
+}
+@if (d; as draft) {
+  <fieldset [disabled]="busy || !!summary">
+    <section class="progress">
+      <strong>{{ confirmed }} of {{ draft.pins.length }} confirmed</strong>
+      <progress [max]="draft.pins.length" [value]="confirmed"></progress>
+      <span>{{ draft.pins.length - confirmed }} left</span>
+      <span class="space"></span>
+      <span role="status">{{ saved }}</span>
+      <button (click)="undo()" [disabled]="!history.length">↶ Undo</button>
+    </section>
+    <section class="filters">
+      <input
+        type="search"
+        placeholder="Search equipment or ID"
+        aria-label="Search"
+        [(ngModel)]="query"
+      />
+      <select aria-label="Review state" [(ngModel)]="state">
+        <option value="">All states</option>
+        @for (
+          v of ['Unconfirmed', 'Pending', 'Uncertain', 'Conflict', 'Confirmed'];
+          track v
+        ) {
+          <option>{{ v }}</option>
+        }
+      </select>
+      <select aria-label="Category" [(ngModel)]="category">
+        <option value="">All categories</option>
+        @for (v of options('category'); track v) {
+          <option>{{ v }}</option>
+        }
+      </select>
+      <select aria-label="Manufacturer" [(ngModel)]="brand">
+        <option value="">All brands</option>
+        @for (v of options('manufacturer'); track v) {
+          <option>{{ v }}</option>
+        }
+      </select>
+      <select aria-label="Muscle group" [(ngModel)]="muscle">
+        <option value="">All muscles</option>
+        @for (v of options('muscle'); track v) {
+          <option>{{ v }}</option>
+        }
+      </select>
+      <button (click)="reset()">Reset</button>
+    </section>
+    <main>
+      <article>
+        <div class="legend">
+          <span class="Confirmed">✓ Confirmed</span
+          ><span class="Pending">● Pending</span>
+          <span class="Uncertain">? Uncertain</span
+          ><span class="Conflict">! Conflict</span>
+          <span class="space"></span>
+          <button (click)="zoom = !zoom">
+            {{ zoom ? 'Full floor' : 'Fit pins' }}
+          </button>
+        </div>
+        <svg
+          [attr.viewBox]="view"
+          (pointermove)="move($event)"
+          (pointerup)="up()"
+          (pointercancel)="up()"
+          aria-label="Floor map"
+        >
+          @for (a of floor.layout?.areas; track a.id) {
+            @if (a.shape === 'rect') {
+              <rect
+                [attr.x]="a.x"
+                [attr.y]="a.y"
+                [attr.width]="a.width"
+                [attr.height]="a.height"
+                [attr.fill]="colors[a.kind]"
+              />
+              <text
+                [attr.x]="a.x! + a.width! / 2"
+                [attr.y]="a.y! + a.height! / 2"
+                font-size="12"
+              >
+                {{ a.name }}
+              </text>
+            } @else {
+              <polygon
+                [attr.points]="points(a.points)"
+                [attr.fill]="colors[a.kind]"
+              />
+              @if (!['strength', 'void', 'cardio'].includes(a.kind)) {
+                <text
+                  [attr.x]="center(a.points, 'x')"
+                  [attr.y]="center(a.points, 'y')"
+                  font-size="15"
+                  fill="#435b58"
+                >
+                  {{ a.name }}
+                </text>
+              }
+            }
+          }
+          @for (p of draft.pins; track p.id; let i = $index) {
+            @if (visible(p)) {
+              <g
+                [attr.transform]="
+                  'translate(' + p.floorX + ' ' + p.floorY + ')'
+                "
+                (pointerdown)="down($event, p)"
+                role="button"
+                tabindex="0"
+                (keydown.enter)="select(p)"
+                [attr.aria-label]="type(p).name + ' #' + p.copy"
+              >
+                <title>
+                  {{ type(p).name }} #{{ p.copy }} · {{ status(p) }}
+                </title>
+                @if (selected === p.id) {
+                  <circle
+                    [attr.r]="p.floorSize / 2 + 5"
+                    fill="none"
+                    stroke="#003c35"
+                    stroke-width="4"
+                  />
+                }
+                <circle
+                  [attr.r]="p.floorSize / 2"
+                  [attr.class]="status(p)"
+                  fill="currentColor"
+                  stroke="white"
+                  stroke-width="2"
+                />
+                <text
+                  [attr.font-size]="p.floorSize * 0.43"
+                  font-weight="700"
+                  fill="white"
+                >
+                  {{ i + 1 }}
+                </text>
+              </g>
+            }
+          }
+        </svg>
+        <div class="list">
+          @for (p of draft.pins; track p.id; let i = $index) {
+            @if (visible(p)) {
+              <button [class.active]="p.id === selected" (click)="select(p)">
+                <b>{{ i + 1 }}</b> {{ type(p).name }} #{{ p.copy }}
+                <small [class]="status(p)">{{ status(p) }}</small>
+              </button>
+            }
+          }
+        </div>
+      </article>
+      <aside>
+        @if (pin; as p) {
+          @if (type(p); as t) {
+            <small [class]="status(p)"
+              >{{ status(p) }} · Pin {{ draft.pins.indexOf(p) + 1 }} ·
+              {{ p.position }}</small
+            >
+            <h2>{{ t.name }} #{{ p.copy }}</h2>
+            @if (url) {
+              <a [href]="url" target="_blank" rel="noopener"
+                ><img [src]="url" alt="Open original reference photograph"
+              /></a>
+              <div class="pager">
+                <button [disabled]="!photo" (click)="select(p, photo - 1)">
+                  ‹
+                </button>
+                {{ p.photos[photo] }} · {{ photo + 1 }} / {{ p.photos.length }}
+                <button
+                  [disabled]="photo + 1 >= p.photos.length"
+                  (click)="select(p, photo + 1)"
+                >
+                  ›
+                </button>
+              </div>
+            }
+            <p>
+              <strong>{{ t.category }}</strong> · {{ t.manufacturer }}
+              {{ t.model }}
+            </p>
+            <p>{{ p.notes }}</p>
+            @if (problem(p)) {
+              <p class="error">{{ problem(p) }}</p>
+            }
+            <div class="fields">
+              @for (
+                field of ['floorX', 'floorY', 'floorSize', 'copy'];
+                track field
+              ) {
+                <label
+                  >{{ field.replace('floor', '') | titlecase
+                  }}<input
+                    type="number"
+                    [ngModel]="$any(p)[field]"
+                    (ngModelChange)="edit(p, field, $event)"
+                /></label>
+              }
+            </div>
+            <label
+              >Asset sticker<input
+                [ngModel]="p.assetTag"
+                (ngModelChange)="edit(p, 'assetTag', $event)"
+            /></label>
+            <label
+              >Catalog match<select
+                [ngModel]="t.equipmentId"
+                (ngModelChange)="match($event)"
+              >
+                <option [ngValue]="undefined">Create new type</option>
+                @for (c of ctx.catalog; track c.key) {
+                  <option [ngValue]="c.equipmentId">
+                    {{ c.name }} · {{ c.equipmentId }}
+                  </option>
+                }
+              </select></label
+            >
+            <details>
+              <summary>
+                Machine details · {{ t.exercises.length }} exercises
+              </summary>
+              <p>
+                Changes apply to all copies of this type. Existing exercises use
+                the catalog’s muscle groups.
+              </p>
+              @for (
+                field of ['name', 'manufacturer', 'model', 'category'];
+                track field
+              ) {
+                <label
+                  >{{ field | titlecase
+                  }}<input
+                    [ngModel]="$any(t)[field]"
+                    (ngModelChange)="edit(t, field, $event, true)"
+                /></label>
+              }
+              @for (m of t.exercises; track m; let i = $index) {
+                <div class="movement">
+                  <b>{{ m.name }}</b
+                  ><button (click)="unlink(t, i)" aria-label="Unlink exercise">
+                    ×
+                  </button>
+                </div>
+                @if (known(m)) {
+                  <p>{{ m.muscleGroup }} · {{ m.secondaryMuscles }}</p>
+                } @else {
+                  @for (
+                    f of [
+                      'muscleGroup',
+                      'secondaryMuscles',
+                      'movementPattern',
+                      'equipmentType',
+                      'trainingType',
+                      'loggingMode',
+                    ];
+                    track f
+                  ) {
+                    <label
+                      >{{
+                        $any({
+                          muscleGroup: 'Primary muscle',
+                          secondaryMuscles: 'Secondary muscles',
+                          movementPattern: 'Movement pattern',
+                          equipmentType: 'Equipment type',
+                          trainingType: 'Training type',
+                          loggingMode: 'Logging mode',
+                        })[$any(f)]
+                      }}<input
+                        [ngModel]="$any(m)[f]"
+                        (ngModelChange)="edit(m, f, $event, true)"
+                    /></label>
+                  }
+                }
+              }
+              <datalist id="movements">
+                @for (m of ctx.movements; track $index) {
+                  <option [value]="m.name"></option>
+                }
+              </datalist>
+              <input
+                #exercise
+                list="movements"
+                placeholder="Find or create exercise"
+              />
+              <button
+                (click)="addMovement(t, exercise.value); exercise.value = ''"
+              >
+                Link exercise
+              </button>
+            </details>
+            <div class="actions">
+              <button (click)="duplicate(p)">Duplicate</button>
+              <button (click)="remove(p)">Remove</button>
+              <button
+                class="primary"
+                [disabled]="!!problem(p) || p.confirmed"
+                (click)="confirmPin(p)"
+              >
+                {{ p.confirmed ? '✓ Confirmed' : 'Confirm & next' }}
+              </button>
+            </div>
+          }
+        } @else {
+          <p>Select a pin to inspect its photos.</p>
+        }
+      </aside>
+    </main>
+  </fieldset>
+  @if (summary; as s) {
+    <div class="overlay">
+      <section role="dialog">
+        <h2>Publish {{ floor.name }}?</h2>
+        <p>{{ s.created }} new types · {{ s.matched }} matched types</p>
+        <p>
+          {{ s.added }} new pins · {{ s.moved }} moved or resized ·
+          {{ s.removed }} removed
+        </p>
+        @if (s.metadataChanges.length) {
+          <p>Shared catalog changes affect every floor.</p>
+          @for (change of s.metadataChanges; track $index) {
+            <p>{{ change }}</p>
+          }
+        }
+        <p>
+          Members will see the published map. The local draft and photos will be
+          cleared.
+        </p>
+        <button (click)="summary = undefined" [disabled]="busy">Cancel</button>
+        <button class="primary" (click)="submit(true)" [disabled]="busy">
+          Publish
+        </button>
+      </section>
+    </div>
+  }
+} @else if (!busy) {
+  <section class="empty">
+    <h2>Review equipment on {{ floor.name }}</h2>
+    <p>
+      Import a survey ZIP or a draft backup. Reference photos and edits stay in
+      this browser.
+    </p>
+    <button class="primary" (click)="file.click()" [disabled]="!ctx">
+      Choose review package
+    </button>
+  </section>
+}

@@ -1,3 +1,4 @@
+import { PhotoReviewComponent } from './photo-review.component';
 import {
   FloorLayoutEditorComponent,
   AREA_COLORS,
@@ -79,6 +80,7 @@ const DRAFT_KEY = 'floorMap.draft.';
   standalone: true,
   imports: [
     CommonModule,
+    PhotoReviewComponent,
     FloorLayoutEditorComponent,
     FormsModule,
     MatButtonModule,
@@ -96,6 +98,9 @@ const DRAFT_KEY = 'floorMap.draft.';
     DragDropModule,
   ],
   template: `
+    @if (review && selectedFloor(); as current) {
+      <app-photo-review [floor]="current" (closeReview)="review=false;loadData()" />
+    } @else {
     <div class="flex flex-col h-full">
       <!-- Header -->
       <div
@@ -112,6 +117,11 @@ const DRAFT_KEY = 'floorMap.draft.';
           <button
             mat-flat-button
             color="primary"
+            (click)="review=true"
+            [disabled]="!selectedFloor() || selectedFloor()?.illustrative || layoutDirty() || hasUnsavedChanges()"
+            title="Save or discard ordinary edits before opening a photo review"
+          >Photo Review</button>
+          <button mat-flat-button color="primary"
             (click)="addFloor()"
             class="!rounded-lg"
           >
@@ -716,9 +726,11 @@ const DRAFT_KEY = 'floorMap.draft.';
         </div>
       </div>
     }
+  }
   `,
 })
 export class FloorMapEditorComponent implements OnInit {
+  review = false;
   mode: 'areas' | 'equipment' = 'equipment';
   areaColors = AREA_COLORS;
   layoutDirty = signal(false);
@@ -1058,7 +1070,10 @@ export class FloorMapEditorComponent implements OnInit {
         next: (floors) => {
           this.floors.set(floors);
           if (floors.length > 0 && !this.selectedFloor()) {
-            this.selectFloor(floors[0]);
+            const requested = new URLSearchParams(window.location.search).get('review');
+            const reviewFloor = floors.find(f => !f.illustrative && String(f.floorNumber) === requested);
+            this.selectFloor(reviewFloor ?? floors[0]);
+            this.review = !!reviewFloor && !this.hasUnsavedChanges();
           } else if (this.selectedFloor()) {
             const updated = floors.find(
               (f) => f.id === this.selectedFloor()!.id,
@@ -1457,7 +1472,7 @@ export class FloorMapEditorComponent implements OnInit {
   }
 
   @HostListener('window:keydown', ['$event']) onKey(event: KeyboardEvent) {
-    if (this.mode !== 'equipment' || this.dialog.openDialogs.length) return;
+    if (this.review || this.mode !== 'equipment' || this.dialog.openDialogs.length) return;
     if ((event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') {
       this.stamp.set(null);

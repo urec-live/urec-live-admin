@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   FloorPlan,
+  FloorLayout,
   FloorPlanEquipment,
   CreateFloorPlanRequest,
   EquipmentPosition,
@@ -18,6 +19,7 @@ export class FloorPlanService {
     return this.http.get<FloorPlan[]>(this.base);
   }
 
+  /** The equipment catalog: every machine, however many copies are placed. */
   getUnassignedEquipment(): Observable<FloorPlanEquipment[]> {
     return this.http.get<FloorPlanEquipment[]>(`${this.base}/unassigned-equipment`);
   }
@@ -26,7 +28,10 @@ export class FloorPlanService {
     return this.http.post<FloorPlan>(this.base, req);
   }
 
-  update(id: number, body: Partial<CreateFloorPlanRequest>): Observable<FloorPlan> {
+  update(
+    id: number,
+    body: Partial<CreateFloorPlanRequest>,
+  ): Observable<FloorPlan> {
     return this.http.put<FloorPlan>(`${this.base}/${id}`, body);
   }
 
@@ -34,11 +39,15 @@ export class FloorPlanService {
     return this.http.delete<void>(`${this.base}/${id}`);
   }
 
-  updateEquipmentPositions(floorId: number, positions: EquipmentPosition[]): Observable<FloorPlan> {
+  /** Saves the floor's whole list of copies; one left out is removed. */
+  updateEquipmentPositions(
+    floorId: number,
+    positions: EquipmentPosition[],
+  ): Observable<FloorPlan> {
     return this.http.put<FloorPlan>(`${this.base}/${floorId}/equipment`, positions);
   }
 
-  removeEquipmentFromFloor(floorId: number, equipmentId: number): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${floorId}/equipment/${equipmentId}`);
+  updateLayout(floorId: number, layout: FloorLayout): Observable<FloorPlan> {
+    return this.http.put<FloorPlan>(`${this.base}/${floorId}/layout`, layout);
   }
 }

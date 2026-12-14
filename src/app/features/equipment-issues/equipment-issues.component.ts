@@ -36,6 +36,7 @@ import {
 import {
   EquipmentIssueGroup,
   EquipmentIssueReport,
+  ISSUE_SEVERITIES,
   ISSUE_SEVERITY_LABELS,
   ISSUE_STATUSES,
   ISSUE_STATUS_LABELS,
@@ -49,9 +50,7 @@ export const AUTO_REFRESH_MS = 30_000;
 /** Recomputes a group's header fields after its reports change locally (mirrors the backend). */
 function withDerivedFields(group: EquipmentIssueGroup): EquipmentIssueGroup {
   const open = group.reports.filter((r) => r.status !== 'RESOLVED');
-  const worstSeverity: IssueSeverity | null = open.some((r) => r.severity === 'OUT_OF_ORDER')
-    ? 'OUT_OF_ORDER'
-    : open.length > 0 ? 'DAMAGED' : null;
+  const worstSeverity = ISSUE_SEVERITIES.find((s) => open.some((r) => r.severity === s)) ?? null;
   return { ...group, openReportCount: open.length, worstSeverity };
 }
 
@@ -169,6 +168,8 @@ function withDerivedFields(group: EquipmentIssueGroup): EquipmentIssueGroup {
               <mat-option value="">All severities</mat-option>
               <mat-option value="OUT_OF_ORDER">{{ severityLabels.OUT_OF_ORDER }}</mat-option>
               <mat-option value="DAMAGED">{{ severityLabels.DAMAGED }}</mat-option>
+              <mat-option value="MISSING">{{ severityLabels.MISSING }}</mat-option>
+              <mat-option value="MOVED">{{ severityLabels.MOVED }}</mat-option>
             </mat-select>
           </mat-form-field>
 
@@ -589,6 +590,8 @@ export class EquipmentIssuesComponent implements OnInit, OnDestroy {
     switch (severity) {
       case 'OUT_OF_ORDER': return 'bg-red-100 text-red-700';
       case 'DAMAGED':      return 'bg-amber-100 text-amber-700';
+      case 'MISSING':      return 'bg-purple-100 text-purple-700';
+      case 'MOVED':        return 'bg-blue-100 text-blue-700';
       default:             return 'bg-green-100 text-green-700';
     }
   }

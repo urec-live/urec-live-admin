@@ -1,4 +1,6 @@
-export type IssueSeverity = 'OUT_OF_ORDER' | 'DAMAGED';
+export type IssueSeverity = 'OUT_OF_ORDER' | 'DAMAGED' | 'MISSING' | 'MOVED';
+/** Worst first, like the backend's IssueSeverity. Missing and Moved mean the floor map is wrong. */
+export const ISSUE_SEVERITIES: IssueSeverity[] = ['OUT_OF_ORDER', 'DAMAGED', 'MISSING', 'MOVED'];
 export type IssueStatus = 'REPORTED' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'RESOLVED';
 
 export interface EquipmentIssueReport {
@@ -56,4 +58,6 @@ export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
 export const ISSUE_SEVERITY_LABELS: Record<IssueSeverity, string> = {
   OUT_OF_ORDER: 'Not working',
   DAMAGED: 'Damaged',
+  MISSING: 'Missing',
+  MOVED: 'Moved',
 };

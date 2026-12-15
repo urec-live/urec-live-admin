@@ -32,7 +32,7 @@ describe('Equipment form', () => {
     const { fixture, dialogRef, el, code } = open({ equipment: { name: 'Squat Rack', code: 'SQ1', status: 'Available' } });
     expect(code.disabled).toBeTrue();
     expect(code.value).toBe('SQ1');
-    expect(el.textContent).toContain("Can't be changed: QR stickers use it");
+    expect(el.textContent).toContain("Equipment codes can't be changed");
     fixture.componentInstance.form.patchValue({ name: 'Power Rack', status: 'Out of Order' });
     fixture.componentInstance.submit();
     expect(dialogRef.close).toHaveBeenCalledWith({ name: 'Power Rack', status: 'Out of Order' });

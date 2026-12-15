@@ -70,7 +70,7 @@ interface FilterState {
         <div>
           <h1 class="text-2xl font-semibold text-gray-800">Equipment</h1>
           <p class="text-sm text-gray-500 mt-0.5">
-            Manage gym machines and generate QR codes
+            Manage gym machines
           </p>
         </div>
         <button mat-flat-button color="primary" (click)="openAdd()">
@@ -103,7 +103,7 @@ interface FilterState {
             </mat-select>
           </mat-form-field>
 
-          @if (selection.selected.length > 0) {
+          @if (qrActionsEnabled && selection.selected.length > 0) {
             <button mat-stroked-button color="primary" (click)="printBulkQr()" class="!h-14">
               <mat-icon>qr_code</mat-icon>
               Print {{ selection.selected.length }} QR Code{{
@@ -196,9 +196,11 @@ interface FilterState {
               <th mat-header-cell *matHeaderCellDef class="w-32"></th>
               <td mat-cell *matCellDef="let e">
                 <div class="flex items-center">
-                  <button mat-icon-button matTooltip="View QR Code" (click)="openQr(e)">
-                    <mat-icon class="!text-[20px] text-gray-400">qr_code</mat-icon>
-                  </button>
+                  @if (qrActionsEnabled) {
+                    <button mat-icon-button matTooltip="View QR Code" (click)="openQr(e)">
+                      <mat-icon class="!text-[20px] text-gray-400">qr_code</mat-icon>
+                    </button>
+                  }
                   <button mat-icon-button matTooltip="Edit" (click)="openEdit(e)">
                     <mat-icon class="!text-[20px] text-gray-400">edit</mat-icon>
                   </button>
@@ -245,7 +247,15 @@ export class EquipmentListComponent implements OnInit, AfterViewInit {
   private snackBar = inject(MatSnackBar);
   private destroyRef = inject(DestroyRef);
 
-  columns = ['select', 'name', 'code', 'status', 'muscleGroups', 'actions'];
+  readonly qrActionsEnabled = false;
+  columns = [
+    ...(this.qrActionsEnabled ? ['select'] : []),
+    'name',
+    'code',
+    'status',
+    'muscleGroups',
+    'actions',
+  ];
   statuses: EquipmentStatus[] = ['Available', 'In Use', 'Reserved', 'Out of Order'];
 
   loading = signal(false);

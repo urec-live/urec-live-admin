@@ -49,9 +49,9 @@ export interface EquipmentFormData {
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Code (QR Identifier)</mat-label>
+          <mat-label>Equipment Code</mat-label>
           <input matInput formControlName="code" placeholder="e.g. TRM-001" />
-          <mat-hint>{{ isEdit ? "Can't be changed: QR stickers use it" : 'Unique identifier used for QR check-in/out' }}</mat-hint>
+          <mat-hint>{{ isEdit ? "Equipment codes can't be changed" : 'Unique identifier for this equipment' }}</mat-hint>
           @if (form.controls['code'].hasError('required')) {
             <mat-error>Code is required</mat-error>
           }

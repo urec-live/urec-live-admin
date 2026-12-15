@@ -101,11 +101,7 @@ Chart.register(gradientBarPlugin);
       <div class="dashboard-header">
         <div class="header-left">
           <h1 class="dashboard-title">Dashboard</h1>
-          <span class="dashboard-subtitle">Live gym overview</span>
-        </div>
-        <div class="live-badge">
-          <span class="live-dot"></span>
-          <span>Live</span>
+          <span class="dashboard-subtitle">Gym overview</span>
         </div>
       </div>
 
@@ -128,30 +124,6 @@ Chart.register(gradientBarPlugin);
             }
           </div>
           <div class="stat-glow stat-glow-indigo"></div>
-        </div>
-        <div class="stat-card stat-red">
-          <div class="stat-icon-wrap"><mat-icon>person</mat-icon></div>
-          <div class="stat-info">
-            <p class="stat-value">{{ snapshot?.occupiedMachines ?? '—' }}</p>
-            <p class="stat-label">In Use</p>
-          </div>
-          <div class="stat-glow stat-glow-red"></div>
-        </div>
-        <div class="stat-card stat-green">
-          <div class="stat-icon-wrap"><mat-icon>check_circle</mat-icon></div>
-          <div class="stat-info">
-            <p class="stat-value">{{ snapshot?.availableMachines ?? '—' }}</p>
-            <p class="stat-label">Available</p>
-          </div>
-          <div class="stat-glow stat-glow-green"></div>
-        </div>
-        <div class="stat-card stat-blue">
-          <div class="stat-icon-wrap"><mat-icon>group</mat-icon></div>
-          <div class="stat-info">
-            <p class="stat-value">{{ snapshot?.activeUsers ?? '—' }}</p>
-            <p class="stat-label">Active Users</p>
-          </div>
-          <div class="stat-glow stat-glow-blue"></div>
         </div>
       </div>
 
@@ -299,7 +271,7 @@ Chart.register(gradientBarPlugin);
       grid-template-columns: repeat(2,1fr);
       gap: 1rem;
     }
-    @media (min-width:768px) { .stats-grid { grid-template-columns: repeat(4,1fr); } }
+    @media (min-width:768px) { .stats-grid { grid-template-columns: repeat(2,1fr); } }
 
     .stat-card {
       position: relative; background: #fff; border-radius: 18px;

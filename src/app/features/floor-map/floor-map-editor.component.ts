@@ -397,13 +397,9 @@ const DRAFT_KEY = 'floorMap.draft.';
                             [style.width.px]="eq.size"
                             [style.height.px]="eq.size"
                             [class.animate-pulse]="focusedId() === eq.id"
-                            [class.bg-green-500]="eq.status === 'Available'"
-                            [class.bg-red-500]="eq.status === 'In Use'"
-                            [class.bg-orange-500]="eq.status === 'Reserved'"
-                            [class.bg-gray-500]="eq.status === 'Out of Order'"
                             [class.ring-2]="eq.isDirty"
                             [class.ring-amber-400]="eq.isDirty"
-                            [style.background-color]="eq.copy ? '#57718B' : null"
+                            [style.background-color]="eq.status === 'Out of Order' ? '#757575' : '#57718B'"
                             [style.outline]="selectedId() === eq.id ? '3px solid #4F46E5' : null"
                             [style.outline-offset.px]="3"
                             [attr.data-testid]="selectedId() === eq.id ? 'selected-copy' : null"
@@ -598,9 +594,7 @@ const DRAFT_KEY = 'floorMap.draft.';
                       >
                         <div
                           class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px]"
-                          [class.bg-green-500]="eq.status === 'Available'"
-                          [class.bg-red-500]="eq.status === 'In Use'"
-                          [class.bg-orange-500]="eq.status === 'Reserved'"
+                          [style.background-color]="eq.status === 'Out of Order' ? '#757575' : '#57718B'"
                         >
                           <mat-icon style="font-size: 12px; width: 12px; height: 12px">fitness_center</mat-icon>
                         </div>

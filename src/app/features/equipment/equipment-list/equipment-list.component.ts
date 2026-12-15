@@ -94,12 +94,10 @@ interface FilterState {
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="w-40 !mb-0">
-            <mat-label>Status</mat-label>
+            <mat-label>Maintenance</mat-label>
             <mat-select [(ngModel)]="statusFilter" (ngModelChange)="applyFilter()">
               <mat-option value="">All</mat-option>
-              @for (s of statuses; track s) {
-                <mat-option [value]="s">{{ s }}</mat-option>
-              }
+              <mat-option value="Out of Order">Out of order</mat-option>
             </mat-select>
           </mat-form-field>
 
@@ -162,13 +160,13 @@ interface FilterState {
 
             <!-- Status column -->
             <ng-container matColumnDef="status">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+              <th mat-header-cell *matHeaderCellDef>Maintenance</th>
               <td mat-cell *matCellDef="let e">
                 <span
-                  [class]="statusClass(e.status)"
+                  [class]="e.status === 'Out of Order' ? statusClass(e.status) : 'bg-gray-100 text-gray-600'"
                   class="px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap"
                 >
-                  {{ e.status }}
+                  {{ e.status === 'Out of Order' ? 'Out of order' : '—' }}
                 </span>
               </td>
             </ng-container>

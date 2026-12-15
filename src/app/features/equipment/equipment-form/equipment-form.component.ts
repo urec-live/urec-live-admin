@@ -58,15 +58,14 @@ export interface EquipmentFormData {
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Status</mat-label>
-          <mat-select formControlName="status">
-            @for (s of statuses; track s) {
-              <mat-option [value]="s">{{ s }}</mat-option>
-            }
+          <mat-label>Maintenance</mat-label>
+          <mat-select
+            [value]="form.controls['status'].value === 'Out of Order' ? 'Out of Order' : 'Available'"
+            (selectionChange)="form.controls['status'].setValue($event.value)"
+          >
+            <mat-option value="Available">In service</mat-option>
+            <mat-option value="Out of Order">Out of order</mat-option>
           </mat-select>
-          @if (form.controls['status'].hasError('required')) {
-            <mat-error>Status is required</mat-error>
-          }
         </mat-form-field>
       </form>
     </mat-dialog-content>

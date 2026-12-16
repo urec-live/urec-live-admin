@@ -110,7 +110,7 @@ import {
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Username</th>
               <td mat-cell *matCellDef="let u">
                 <div class="flex items-center gap-2">
-                  <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-semibold">
+                  <div class="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-sm font-semibold">
                     {{ u.username.charAt(0).toUpperCase() }}
                   </div>
                   <span class="font-medium text-gray-800">{{ u.username }}</span>

@@ -178,7 +178,7 @@ interface FilterState {
                 <div class="flex flex-wrap gap-1">
                   @for (mg of getMuscleGroups(e); track mg) {
                     <span
-                      class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full"
+                      class="text-xs bg-brand-50 text-brand-700 px-2 py-0.5 rounded-full"
                       >{{ mg }}</span
                     >
                   }

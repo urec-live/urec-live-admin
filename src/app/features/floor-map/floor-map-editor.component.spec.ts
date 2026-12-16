@@ -186,7 +186,7 @@ describe('Floor map editor', () => {
       catalog()[0].click();
       fixture.detectChanges();
       expect(el().querySelector('[data-testid="stamp-hint"]')!.textContent).toContain('Squat Rack');
-      expect(catalog()[0].classList).toContain('bg-indigo-100');
+      expect(catalog()[0].classList).toContain('bg-brand-100');
 
       clickFloor(300, 200);
       clickFloor(400, 200);

@@ -25,7 +25,7 @@ export interface QrDialogData {
   ],
   template: `
     <h2 mat-dialog-title class="flex items-center gap-2">
-      <mat-icon class="text-indigo-600">qr_code</mat-icon>
+      <mat-icon class="text-brand-600">qr_code</mat-icon>
       {{ data.equipment.name }}
     </h2>
     <mat-dialog-content class="flex flex-col items-center gap-3 py-4">

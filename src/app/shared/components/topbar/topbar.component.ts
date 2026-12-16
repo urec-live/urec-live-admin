@@ -10,17 +10,17 @@ import { AuthService } from '../../../core/services/auth.service';
   standalone: true,
   imports: [MatToolbarModule, MatIconModule, MatButtonModule, MatMenuModule],
   template: `
-    <mat-toolbar class="bg-white border-b border-gray-200 shadow-sm">
+    <mat-toolbar class="!bg-white border-b border-admin-line">
       <button mat-icon-button (click)="menuToggle.emit()" aria-label="Toggle sidebar">
-        <mat-icon>menu</mat-icon>
+        <mat-icon class="text-brand-700">menu</mat-icon>
       </button>
 
-      <span class="flex-1 ml-2 text-gray-700 font-medium text-base">Admin Dashboard</span>
+      <span class="flex-1 ml-2 text-brand-950 font-semibold text-base">Admin Dashboard</span>
 
       <div class="flex items-center gap-2">
         <span class="text-sm text-gray-600 hidden sm:block">{{ username }}</span>
         <button mat-icon-button [matMenuTriggerFor]="userMenu" aria-label="User menu">
-          <mat-icon>account_circle</mat-icon>
+          <mat-icon class="text-brand-700">account_circle</mat-icon>
         </button>
       </div>
 

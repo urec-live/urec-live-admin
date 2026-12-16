@@ -140,8 +140,8 @@ const DRAFT_KEY = 'floorMap.draft.';
                 <button
                   (click)="selectFloor(floor)"
                   class="w-full text-left px-3 py-2.5 rounded-lg transition-colors flex items-center justify-between group"
-                  [class.bg-indigo-100]="selectedFloor()?.id === floor.id"
-                  [class.text-indigo-800]="selectedFloor()?.id === floor.id"
+                  [class.bg-brand-100]="selectedFloor()?.id === floor.id"
+                  [class.text-brand-800]="selectedFloor()?.id === floor.id"
                   [class.hover:bg-gray-100]="selectedFloor()?.id !== floor.id"
                 >
                   <div>
@@ -588,7 +588,7 @@ const DRAFT_KEY = 'floorMap.draft.';
                         class="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 cursor-grab
                                hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200"
                         draggable="true"
-                        [class.bg-indigo-100]="stamp()?.id === eq.id"
+                        [class.bg-brand-100]="stamp()?.id === eq.id"
                         (dragstart)="onSidebarDragStart($event, eq)"
                         (click)="toggleStamp(eq)"
                       >

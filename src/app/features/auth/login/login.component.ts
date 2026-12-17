@@ -27,15 +27,15 @@ import { UNREACHABLE_COPY, unreachableKind } from '../../../core/services/backen
     NgIf
   ],
   template: `
-    <div class="min-h-screen bg-gradient-to-br from-indigo-900 to-indigo-700 flex items-center justify-center p-4">
-      <mat-card class="w-full max-w-md shadow-2xl">
+    <div class="min-h-screen bg-gradient-to-br from-brand-950 to-brand-800 flex items-center justify-center p-4">
+      <mat-card class="w-full max-w-md !rounded-2xl !border-t-4 !border-admin-gold shadow-2xl">
         <mat-card-header class="pb-2 pt-6 px-6">
           <div class="flex flex-col items-center w-full mb-4">
             <div class="flex items-center gap-2 mb-3">
-              <mat-icon class="text-indigo-600 text-4xl" style="font-size:40px;width:40px;height:40px;">fitness_center</mat-icon>
-              <span class="text-2xl font-bold text-gray-800">UREC Live</span>
+              <mat-icon class="text-brand-700 text-4xl" style="font-size:40px;width:40px;height:40px;">fitness_center</mat-icon>
+              <span class="text-2xl font-bold tracking-tight text-brand-950">UREC Live</span>
             </div>
-            <h2 class="text-lg text-gray-500 font-medium">Admin Dashboard</h2>
+            <h2 class="text-sm text-admin-muted font-medium">Admin Dashboard</h2>
           </div>
         </mat-card-header>
 
@@ -64,7 +64,7 @@ import { UNREACHABLE_COPY, unreachableKind } from '../../../core/services/backen
 
             <button mat-raised-button color="primary" type="submit"
                     [disabled]="loginForm.invalid || loading"
-                    class="w-full h-12 text-base font-medium mt-2">
+                    class="w-full !h-12 text-base font-medium mt-2 mb-2">
               <mat-spinner *ngIf="loading" diameter="20" class="inline-block mr-2"></mat-spinner>
               {{ loading ? 'Signing in...' : 'Sign In' }}
             </button>

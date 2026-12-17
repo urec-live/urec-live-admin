@@ -21,7 +21,7 @@ import { HelpRequestStore } from '../../../core/services/help-request-store.serv
 
       <!-- !flex: Material's display: block wins over a plain flex, and then <main> has no height of its own:
            every page grew to its full length, and the Floor Map's map with it (Fit centred the floor off screen). -->
-      <mat-sidenav-content class="!flex flex-col h-full bg-gray-50">
+      <mat-sidenav-content class="!flex flex-col h-full !bg-admin-canvas">
         <app-topbar (menuToggle)="sidenav.toggle()" />
         <main class="flex-1 overflow-auto">
           <router-outlet />

@@ -128,8 +128,8 @@ function withDerivedFields(group: EquipmentIssueGroup): EquipmentIssueGroup {
         </mat-card>
         <mat-card class="!py-4 !px-5">
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
-              <mat-icon class="text-indigo-600">build</mat-icon>
+            <div class="w-10 h-10 rounded-lg bg-brand-100 flex items-center justify-center">
+              <mat-icon class="text-brand-600">build</mat-icon>
             </div>
             <div>
               <p class="text-2xl font-bold text-gray-800" data-testid="stat-in-progress">{{ summary()?.inProgress ?? '—' }}</p>

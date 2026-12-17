@@ -102,7 +102,7 @@ import {
               <!-- Who and where -->
               <div class="flex flex-wrap items-center gap-2 mb-3">
                 <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                      [class]="group.channel === 'DM' ? 'bg-purple-100 text-purple-700' : 'bg-indigo-100 text-indigo-700'">
+                      [class]="group.channel === 'DM' ? 'bg-purple-100 text-purple-700' : 'bg-brand-100 text-brand-700'">
                   {{ channelLabels[group.channel] }}
                 </span>
                 @if (group.messageAvailable) {

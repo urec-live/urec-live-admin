@@ -107,7 +107,7 @@ Chart.register(gradientBarPlugin);
 
       <!-- Summary Cards -->
       <div class="stats-grid">
-        <div class="stat-card stat-indigo">
+        <div class="stat-card stat-brand">
           <div class="stat-icon-wrap"><mat-icon>fitness_center</mat-icon></div>
           <div class="stat-info">
             <p class="stat-value">{{ snapshot?.totalMachines ?? '—' }}</p>
@@ -123,7 +123,7 @@ Chart.register(gradientBarPlugin);
               </p>
             }
           </div>
-          <div class="stat-glow stat-glow-indigo"></div>
+          <div class="stat-glow stat-glow-brand"></div>
         </div>
       </div>
 
@@ -146,11 +146,11 @@ Chart.register(gradientBarPlugin);
               <h3 class="chart-title">Equipment Usage</h3>
               <p class="chart-subtitle">Sessions per machine · Top 10</p>
             </div>
-            <div class="chart-badge chart-badge-indigo"><mat-icon>bar_chart</mat-icon></div>
+            <div class="chart-badge chart-badge-brand"><mat-icon>bar_chart</mat-icon></div>
           </div>
 
           @if (chartsLoading) {
-            <div class="chart-loading"><div class="spinner-ring spinner-indigo"></div></div>
+            <div class="chart-loading"><div class="spinner-ring spinner-brand"></div></div>
           } @else if (usageChartData.labels?.length) {
             <!-- rank list sits above the canvas for visual richness -->
             <div class="rank-list">
@@ -236,7 +236,7 @@ Chart.register(gradientBarPlugin);
       padding: 1.75rem 2rem;
       display: flex; flex-direction: column; gap: 1.75rem;
       min-height: 100%;
-      background: #f4f5fb;
+      background: var(--admin-canvas);
     }
 
     /* ── Header ─────────────────────────────── */
@@ -244,11 +244,11 @@ Chart.register(gradientBarPlugin);
       display: flex; align-items: center; justify-content: space-between;
     }
     .dashboard-title {
-      font-size: 1.6rem; font-weight: 800; color: #1a1d2e;
+      font-size: 1.6rem; font-weight: 800; color: var(--admin-ink);
       letter-spacing: -0.5px; margin: 0;
     }
     .dashboard-subtitle {
-      font-size: 0.78rem; color: #8b90a7; margin-top: 2px; display: block;
+      font-size: 0.78rem; color: var(--admin-muted); margin-top: 2px; display: block;
     }
     .live-badge {
       display: flex; align-items: center; gap: 6px;
@@ -274,13 +274,11 @@ Chart.register(gradientBarPlugin);
     @media (min-width:768px) { .stats-grid { grid-template-columns: repeat(2,1fr); } }
 
     .stat-card {
-      position: relative; background: #fff; border-radius: 18px;
+      position: relative; background: #fff; border: 1px solid var(--admin-line); border-radius: 14px;
       padding: 1.3rem 1.25rem 1.15rem;
       display: flex; align-items: center; gap: 1rem; overflow: hidden;
       box-shadow: 0 1px 3px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.04);
-      transition: transform .2s ease, box-shadow .2s ease;
     }
-    .stat-card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0,0,0,.1); }
 
     .stat-icon-wrap {
       width: 48px; height: 48px; border-radius: 13px;
@@ -288,24 +286,24 @@ Chart.register(gradientBarPlugin);
     }
     .stat-icon-wrap mat-icon { font-size: 22px; width: 22px; height: 22px; }
 
-    .stat-indigo .stat-icon-wrap { background: rgba(99,102,241,.12); color: #6366f1; }
+    .stat-brand .stat-icon-wrap { background: var(--admin-primary-soft); color: var(--admin-primary); }
     .stat-red    .stat-icon-wrap { background: rgba(239,68,68,.12);  color: #ef4444; }
     .stat-green  .stat-icon-wrap { background: rgba(34,197,94,.12);  color: #22c55e; }
     .stat-blue   .stat-icon-wrap { background: rgba(59,130,246,.12); color: #3b82f6; }
 
     .stat-value {
-      font-size: 1.8rem; font-weight: 800; color: #1a1d2e;
+      font-size: 1.8rem; font-weight: 800; color: var(--admin-ink);
       line-height: 1; margin: 0 0 4px;
     }
     .stat-label {
-      font-size: 0.68rem; font-weight: 600; color: #8b90a7;
+      font-size: 0.68rem; font-weight: 600; color: var(--admin-muted);
       text-transform: uppercase; letter-spacing: .7px; margin: 0;
     }
     .stat-glow {
       position: absolute; right: -24px; bottom: -24px;
       width: 88px; height: 88px; border-radius: 50%; opacity: .08;
     }
-    .stat-glow-indigo { background: #6366f1; }
+    .stat-glow-brand { background: var(--admin-primary); }
     .stat-glow-red    { background: #ef4444; }
     .stat-glow-green  { background: #22c55e; }
     .stat-glow-blue   { background: #3b82f6; }
@@ -313,24 +311,24 @@ Chart.register(gradientBarPlugin);
     /* ── Period Toggle ───────────────────────── */
     .period-row { display: flex; align-items: center; gap: .75rem; }
     .period-label {
-      font-size: .75rem; font-weight: 700; color: #8b90a7;
+      font-size: .75rem; font-weight: 700; color: var(--admin-muted);
       text-transform: uppercase; letter-spacing: .5px;
     }
     .period-toggle {
       display: flex; background: #fff; border-radius: 10px;
-      padding: 3px; border: 1px solid #e5e7f0;
+      padding: 3px; border: 1px solid var(--admin-line);
       box-shadow: 0 1px 4px rgba(0,0,0,.05);
     }
     .toggle-btn {
       padding: 5px 18px; font-size: .8rem; font-weight: 600;
       border: none; background: transparent; border-radius: 7px;
-      cursor: pointer; color: #8b90a7;
+      cursor: pointer; color: var(--admin-muted);
       transition: all .18s ease;
     }
     .toggle-btn.active {
-      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      background: var(--admin-primary);
       color: #fff;
-      box-shadow: 0 3px 10px rgba(99,102,241,.4);
+      box-shadow: 0 1px 3px rgba(16, 43, 36, .22);
     }
 
     /* ── Chart Card Shell ────────────────────── */
@@ -340,26 +338,26 @@ Chart.register(gradientBarPlugin);
     @media (min-width:768px) { .charts-grid { grid-template-columns: 1fr 1fr; } }
 
     .chart-card {
-      background: #fff; border-radius: 20px;
+      background: #fff; border: 1px solid var(--admin-line); border-radius: 14px;
       box-shadow: 0 1px 3px rgba(0,0,0,.05), 0 6px 22px rgba(0,0,0,.04);
       overflow: hidden;
     }
     .chart-header {
       display: flex; align-items: center; justify-content: space-between;
       padding: 1.25rem 1.4rem .85rem;
-      border-bottom: 1px solid #f0f2fa;
+      border-bottom: 1px solid var(--admin-line);
     }
     .chart-title {
-      font-size: .95rem; font-weight: 800; color: #1a1d2e; margin: 0 0 2px;
+      font-size: .95rem; font-weight: 800; color: var(--admin-ink); margin: 0 0 2px;
     }
-    .chart-subtitle { font-size: .71rem; color: #8b90a7; margin: 0; }
+    .chart-subtitle { font-size: .71rem; color: var(--admin-muted); margin: 0; }
 
     .chart-badge {
       width: 36px; height: 36px; border-radius: 11px;
       display: flex; align-items: center; justify-content: center;
     }
     .chart-badge mat-icon { font-size: 18px; width: 18px; height: 18px; }
-    .chart-badge-indigo { background: rgba(99,102,241,.12); color: #6366f1; }
+    .chart-badge-brand { background: var(--admin-primary-soft); color: var(--admin-primary); }
     .chart-badge-green  { background: rgba(34,197,94,.12);  color: #22c55e; }
     .chart-badge-blue   { background: rgba(59,130,246,.12); color: #3b82f6; }
 
@@ -372,11 +370,11 @@ Chart.register(gradientBarPlugin);
       border: 3px solid transparent; border-top-color: currentColor;
       animation: spin .75s linear infinite;
     }
-    .spinner-indigo { color: #6366f1; }
+    .spinner-brand { color: var(--admin-primary); }
     .spinner-green  { color: #22c55e; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .chart-empty {
-      text-align: center; color: #b0b5c9; font-size: .85rem;
+      text-align: center; color: var(--admin-muted); font-size: .85rem;
       padding: 3rem 0; margin: 0;
     }
 
@@ -390,13 +388,13 @@ Chart.register(gradientBarPlugin);
       padding: .55rem 1.4rem;
       transition: background .12s;
     }
-    .rank-row:hover { background: #f8f9fd; }
+    .rank-row:hover { background: var(--admin-canvas); }
 
     .rank-num {
       width: 22px; height: 22px; border-radius: 7px;
       display: flex; align-items: center; justify-content: center;
       font-size: .65rem; font-weight: 800; flex-shrink: 0;
-      background: #f0f1f8; color: #8b90a7;
+      background: var(--admin-canvas); color: var(--admin-muted);
     }
     .rank-1 { background: linear-gradient(135deg,#f59e0b,#fbbf24); color:#fff; box-shadow:0 2px 8px rgba(245,158,11,.4); }
     .rank-2 { background: linear-gradient(135deg,#94a3b8,#cbd5e1); color:#fff; box-shadow:0 2px 6px rgba(148,163,184,.4); }
@@ -408,17 +406,16 @@ Chart.register(gradientBarPlugin);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .rank-bar-wrap {
-      flex: 1; height: 8px; background: #f0f2fa;
+      flex: 1; height: 8px; background: var(--admin-line);
       border-radius: 99px; overflow: hidden;
     }
     .rank-bar {
       height: 100%; border-radius: 99px;
-      background: linear-gradient(90deg, #6366f1 0%, #a78bfa 100%);
+      background: var(--admin-primary);
       transition: width .6s cubic-bezier(.4,0,.2,1);
-      box-shadow: 0 0 6px rgba(99,102,241,.4);
     }
     .rank-val {
-      font-size: .75rem; font-weight: 700; color: #6366f1;
+      font-size: .75rem; font-weight: 700; color: var(--admin-primary);
       width: 28px; text-align: right; flex-shrink: 0;
     }
 
@@ -429,7 +426,7 @@ Chart.register(gradientBarPlugin);
       padding: .65rem 1.4rem;
       transition: background .12s;
     }
-    .activity-item:hover { background: #f8f9fd; }
+    .activity-item:hover { background: var(--admin-canvas); }
     .activity-icon-wrap {
       width: 34px; height: 34px; border-radius: 10px;
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -441,12 +438,12 @@ Chart.register(gradientBarPlugin);
     .activity-text {
       flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0;
     }
-    .activity-name { font-size: .82rem; font-weight: 700; color: #1a1d2e; }
+    .activity-name { font-size: .82rem; font-weight: 700; color: var(--admin-ink); }
     .activity-desc {
-      font-size: .73rem; color: #8b90a7;
+      font-size: .73rem; color: var(--admin-muted);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .activity-time { font-size: .71rem; color: #b0b5c9; font-weight: 500; flex-shrink: 0; }
+    .activity-time { font-size: .71rem; color: var(--admin-muted); font-weight: 500; flex-shrink: 0; }
   `]
 })
 export class DashboardHomeComponent implements OnInit {
@@ -485,7 +482,7 @@ export class DashboardHomeComponent implements OnInit {
       beginAtZero: true,
       grid: { color: 'rgba(0,0,0,0.04)', drawTicks: false },
       border: { display: false },
-      ticks: { color: '#8b90a7', font: { size: 11 }, padding: 6 },
+      ticks: { color: 'var(--admin-muted)', font: { size: 11 }, padding: 6 },
     },
     y: {
       grid: { display: false },
@@ -526,12 +523,12 @@ export class DashboardHomeComponent implements OnInit {
       beginAtZero: true,
       grid: { color: 'rgba(0,0,0,0.04)', drawTicks: false },
       border: { display: false },
-      ticks: { color: '#8b90a7', font: { size: 11 }, padding: 6 },
+      ticks: { color: 'var(--admin-muted)', font: { size: 11 }, padding: 6 },
     },
     x: {
       grid: { display: false },
       border: { display: false },
-      ticks: { color: '#8b90a7', font: { size: 10 }, maxRotation: 0, padding: 6 },
+      ticks: { color: 'var(--admin-muted)', font: { size: 10 }, maxRotation: 0, padding: 6 },
     },
   },
   animation: { duration: 700, easing: 'easeOutQuart' },

@@ -93,7 +93,7 @@ describe('DashboardHomeComponent', () => {
       }));
       const fixture = TestBed.createComponent(DashboardHomeComponent);
       fixture.detectChanges();
-      const label = (fixture.nativeElement as HTMLElement).querySelector('.stat-indigo .stat-label');
+      const label = (fixture.nativeElement as HTMLElement).querySelector('.stat-brand .stat-label');
       return label?.textContent?.trim() ?? '';
     }
 

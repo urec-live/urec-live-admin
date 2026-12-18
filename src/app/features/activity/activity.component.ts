@@ -80,8 +80,8 @@ const DATE_PRESETS = [
             </mat-slide-toggle>
             <span>Auto-refresh</span>
             @if (autoRefresh) {
-              <span class="flex items-center gap-1 text-indigo-600 text-xs font-medium">
-                <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse inline-block"></span>
+              <span class="flex items-center gap-1 text-brand-600 text-xs font-medium">
+                <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse inline-block"></span>
                 Live
               </span>
             }
@@ -121,8 +121,8 @@ const DATE_PRESETS = [
 
         <mat-card class="!py-4 !px-5">
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
-              <mat-icon class="text-indigo-600">fitness_center</mat-icon>
+            <div class="w-10 h-10 rounded-lg bg-brand-100 flex items-center justify-center">
+              <mat-icon class="text-brand-600">fitness_center</mat-icon>
             </div>
             <div>
               <p class="text-2xl font-bold text-gray-800">{{ summary()?.sessionsToday ?? '—' }}</p>
@@ -226,7 +226,7 @@ const DATE_PRESETS = [
               <th mat-header-cell *matHeaderCellDef class="w-36">User</th>
               <td mat-cell *matCellDef="let e">
                 <div class="flex items-center gap-2">
-                  <div class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-semibold shrink-0">
+                  <div class="w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-xs font-semibold shrink-0">
                     {{ e.username.charAt(0).toUpperCase() }}
                   </div>
                   <span class="text-sm font-medium text-gray-800">{{ e.username }}</span>
@@ -439,7 +439,7 @@ export class ActivityComponent implements OnInit, OnDestroy {
     switch (et) {
       case 'CHECK_IN':          return 'bg-green-100 text-green-700';
       case 'CHECK_OUT':         return 'bg-blue-100 text-blue-700';
-      case 'SESSION_SAVED':     return 'bg-indigo-100 text-indigo-700';
+      case 'SESSION_SAVED':     return 'bg-brand-100 text-brand-700';
       case 'REGISTRATION':      return 'bg-purple-100 text-purple-700';
       case 'ADMIN_CREATE_USER': return 'bg-teal-100 text-teal-700';
       case 'ADMIN_UPDATE_ROLES':return 'bg-amber-100 text-amber-700';

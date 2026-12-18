@@ -70,7 +70,7 @@ interface FilterState {
         <div>
           <h1 class="text-2xl font-semibold text-gray-800">Equipment</h1>
           <p class="text-sm text-gray-500 mt-0.5">
-            Manage gym machines and generate QR codes
+            Manage gym machines
           </p>
         </div>
         <button mat-flat-button color="primary" (click)="openAdd()">
@@ -94,16 +94,14 @@ interface FilterState {
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="w-40 !mb-0">
-            <mat-label>Status</mat-label>
+            <mat-label>Maintenance</mat-label>
             <mat-select [(ngModel)]="statusFilter" (ngModelChange)="applyFilter()">
               <mat-option value="">All</mat-option>
-              @for (s of statuses; track s) {
-                <mat-option [value]="s">{{ s }}</mat-option>
-              }
+              <mat-option value="Out of Order">Out of order</mat-option>
             </mat-select>
           </mat-form-field>
 
-          @if (selection.selected.length > 0) {
+          @if (qrActionsEnabled && selection.selected.length > 0) {
             <button mat-stroked-button color="primary" (click)="printBulkQr()" class="!h-14">
               <mat-icon>qr_code</mat-icon>
               Print {{ selection.selected.length }} QR Code{{
@@ -162,13 +160,13 @@ interface FilterState {
 
             <!-- Status column -->
             <ng-container matColumnDef="status">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+              <th mat-header-cell *matHeaderCellDef>Maintenance</th>
               <td mat-cell *matCellDef="let e">
                 <span
-                  [class]="statusClass(e.status)"
+                  [class]="e.status === 'Out of Order' ? statusClass(e.status) : 'bg-gray-100 text-gray-600'"
                   class="px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap"
                 >
-                  {{ e.status }}
+                  {{ e.status === 'Out of Order' ? 'Out of order' : '—' }}
                 </span>
               </td>
             </ng-container>
@@ -180,7 +178,7 @@ interface FilterState {
                 <div class="flex flex-wrap gap-1">
                   @for (mg of getMuscleGroups(e); track mg) {
                     <span
-                      class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full"
+                      class="text-xs bg-brand-50 text-brand-700 px-2 py-0.5 rounded-full"
                       >{{ mg }}</span
                     >
                   }
@@ -196,9 +194,11 @@ interface FilterState {
               <th mat-header-cell *matHeaderCellDef class="w-32"></th>
               <td mat-cell *matCellDef="let e">
                 <div class="flex items-center">
-                  <button mat-icon-button matTooltip="View QR Code" (click)="openQr(e)">
-                    <mat-icon class="!text-[20px] text-gray-400">qr_code</mat-icon>
-                  </button>
+                  @if (qrActionsEnabled) {
+                    <button mat-icon-button matTooltip="View QR Code" (click)="openQr(e)">
+                      <mat-icon class="!text-[20px] text-gray-400">qr_code</mat-icon>
+                    </button>
+                  }
                   <button mat-icon-button matTooltip="Edit" (click)="openEdit(e)">
                     <mat-icon class="!text-[20px] text-gray-400">edit</mat-icon>
                   </button>
@@ -245,7 +245,15 @@ export class EquipmentListComponent implements OnInit, AfterViewInit {
   private snackBar = inject(MatSnackBar);
   private destroyRef = inject(DestroyRef);
 
-  columns = ['select', 'name', 'code', 'status', 'muscleGroups', 'actions'];
+  readonly qrActionsEnabled = false;
+  columns = [
+    ...(this.qrActionsEnabled ? ['select'] : []),
+    'name',
+    'code',
+    'status',
+    'muscleGroups',
+    'actions',
+  ];
   statuses: EquipmentStatus[] = ['Available', 'In Use', 'Reserved', 'Out of Order'];
 
   loading = signal(false);

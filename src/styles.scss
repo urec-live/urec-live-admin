@@ -1,11 +1,88 @@
+@use '@angular/material' as mat;
+
+@include mat.core();
+
+$primary: mat.define-palette((
+  100: #deeee5,
+  700: #205c48,
+  800: #184637,
+  contrast: (100: #102b24, 700: white, 800: white),
+), 700, 100, 800);
+
+$theme: mat.define-light-theme((
+  color: (
+    primary: $primary,
+    accent: mat.define-palette(mat.$amber-palette, 700),
+    warn: mat.define-palette(mat.$red-palette, 800),
+  ),
+  typography: mat.define-typography-config(),
+  density: 0,
+));
+
 @tailwind base;
 @tailwind components;
+@include mat.all-component-themes($theme);
+@include mat.strong-focus-indicators();
+@include mat.strong-focus-indicators-theme($theme);
 @tailwind utilities;
 
-/* You can add global styles to this file, and also import other style files */
+:root {
+  --admin-ink: #102b24;
+  --admin-primary: #{mat.get-color-from-palette($primary)};
+  --admin-primary-soft: #{mat.get-color-from-palette($primary, lighter)};
+  --admin-canvas: #f3f6f2;
+  --admin-line: #dce5de;
+  --admin-muted: #536662;
+  --admin-gold: #e9bd64;
+}
 
 html, body { height: 100%; }
-body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 
-/* Fix: Tailwind preflight makes the MDC notch border visible in Angular Material outline fields */
+body {
+  margin: 0;
+  background: var(--admin-canvas);
+  color: var(--admin-ink);
+  font-family: Roboto, "Helvetica Neue", sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 2px;
+}
+
+.admin-sidebar {
+  --mdc-list-list-item-label-text-color: #e8f2ed;
+  --mdc-list-list-item-hover-label-text-color: white;
+  --mdc-list-list-item-focus-label-text-color: white;
+  --mdc-list-list-item-leading-icon-color: #afd6c3;
+  --mdc-list-list-item-hover-leading-icon-color: white;
+  --mdc-list-list-item-focus-leading-icon-color: white;
+  --mdc-list-list-item-hover-state-layer-color: white;
+  --mdc-list-list-item-focus-state-layer-color: white;
+  --mat-focus-indicator-border-color: var(--admin-gold);
+}
+
+.admin-sidebar .admin-nav-link {
+  width: calc(100% - 1rem);
+  height: 44px;
+  border-inline-start: 3px solid transparent;
+}
+
+.admin-sidebar .admin-nav-link:hover,
+.admin-sidebar .admin-nav-active {
+  background: #184637;
+}
+
+.admin-sidebar .admin-nav-active {
+  border-inline-start-color: var(--admin-gold);
+  --mdc-list-list-item-label-text-color: white;
+  --mdc-list-list-item-label-text-weight: 600;
+}
+
+.admin-sidebar .admin-nav-link:focus-visible {
+  outline-color: var(--admin-gold);
+  outline-offset: -2px;
+}
+
+/* Tailwind preflight makes the MDC notch border visible in Material outline fields. */
 .mdc-notched-outline__notch { border-right: none; }

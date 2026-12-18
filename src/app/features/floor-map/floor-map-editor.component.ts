@@ -150,8 +150,8 @@ const DRAFT_KEY = 'floorMap.draft.';
                 <button
                   (click)="selectFloor(floor)"
                   class="w-full text-left px-3 py-2.5 rounded-lg transition-colors flex items-center justify-between group"
-                  [class.bg-indigo-100]="selectedFloor()?.id === floor.id"
-                  [class.text-indigo-800]="selectedFloor()?.id === floor.id"
+                  [class.bg-brand-100]="selectedFloor()?.id === floor.id"
+                  [class.text-brand-800]="selectedFloor()?.id === floor.id"
                   [class.hover:bg-gray-100]="selectedFloor()?.id !== floor.id"
                 >
                   <div>
@@ -407,13 +407,9 @@ const DRAFT_KEY = 'floorMap.draft.';
                             [style.width.px]="eq.size"
                             [style.height.px]="eq.size"
                             [class.animate-pulse]="focusedId() === eq.id"
-                            [class.bg-green-500]="eq.status === 'Available'"
-                            [class.bg-red-500]="eq.status === 'In Use'"
-                            [class.bg-orange-500]="eq.status === 'Reserved'"
-                            [class.bg-gray-500]="eq.status === 'Out of Order'"
                             [class.ring-2]="eq.isDirty"
                             [class.ring-amber-400]="eq.isDirty"
-                            [style.background-color]="eq.copy ? '#57718B' : null"
+                            [style.background-color]="eq.status === 'Out of Order' ? '#757575' : '#57718B'"
                             [style.outline]="selectedId() === eq.id ? '3px solid #4F46E5' : null"
                             [style.outline-offset.px]="3"
                             [attr.data-testid]="selectedId() === eq.id ? 'selected-copy' : null"
@@ -602,15 +598,13 @@ const DRAFT_KEY = 'floorMap.draft.';
                         class="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 cursor-grab
                                hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200"
                         draggable="true"
-                        [class.bg-indigo-100]="stamp()?.id === eq.id"
+                        [class.bg-brand-100]="stamp()?.id === eq.id"
                         (dragstart)="onSidebarDragStart($event, eq)"
                         (click)="toggleStamp(eq)"
                       >
                         <div
                           class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px]"
-                          [class.bg-green-500]="eq.status === 'Available'"
-                          [class.bg-red-500]="eq.status === 'In Use'"
-                          [class.bg-orange-500]="eq.status === 'Reserved'"
+                          [style.background-color]="eq.status === 'Out of Order' ? '#757575' : '#57718B'"
                         >
                           <mat-icon style="font-size: 12px; width: 12px; height: 12px">fitness_center</mat-icon>
                         </div>

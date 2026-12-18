@@ -135,7 +135,7 @@ const MUSCLE_GROUPS = [
             <ng-container matColumnDef="muscleGroup">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Muscle Group</th>
               <td mat-cell *matCellDef="let e">
-                <span class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full font-medium">
+                <span class="text-xs bg-brand-50 text-brand-700 px-2.5 py-0.5 rounded-full font-medium">
                   {{ e.muscleGroup }}
                 </span>
               </td>

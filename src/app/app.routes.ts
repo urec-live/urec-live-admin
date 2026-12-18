@@ -75,13 +75,6 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'live-monitor',
-        loadComponent: () =>
-          import(
-            './features/dashboard/live-monitor/live-monitor.component'
-          ).then((m) => m.LiveMonitorComponent),
-      },
-      {
         path: 'floor-map',
         canDeactivate: [
           (component: { canDeactivate: () => boolean | import("rxjs").Observable<boolean> }) =>

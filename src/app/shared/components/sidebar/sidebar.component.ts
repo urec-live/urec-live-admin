@@ -15,12 +15,12 @@ interface NavItem {
   standalone: true,
   imports: [RouterLink, RouterLinkActive, MatListModule, MatIconModule],
   template: `
-    <div class="flex flex-col h-full bg-indigo-900 text-white">
+    <div class="flex flex-col h-full admin-sidebar bg-brand-950 text-white">
       <!-- Brand -->
-      <div class="flex items-center gap-2 px-4 py-5 border-b border-indigo-700">
-        <mat-icon class="text-indigo-300">fitness_center</mat-icon>
+      <div class="flex items-center gap-2 px-4 py-5 border-b border-brand-700">
+        <mat-icon class="text-admin-gold">fitness_center</mat-icon>
         <span class="text-lg font-semibold tracking-wide">UREC Live</span>
-        <span class="text-xs text-indigo-400 ml-1">Admin</span>
+        <span class="text-xs text-brand-300 ml-1">Admin</span>
       </div>
 
       <!-- Nav Links -->
@@ -28,13 +28,14 @@ interface NavItem {
         @for (item of navItems; track item.route) {
           <a mat-list-item
              [routerLink]="item.route"
-             routerLinkActive="bg-indigo-700"
-             class="rounded-lg mx-2 mb-1 text-white hover:bg-indigo-800 transition-colors">
-            <mat-icon matListItemIcon class="text-indigo-300">{{ item.icon }}</mat-icon>
+             routerLinkActive="admin-nav-active"
+             ariaCurrentWhenActive="page"
+             class="admin-nav-link rounded-lg mx-2 mb-1">
+            <mat-icon matListItemIcon class="text-brand-300">{{ item.icon }}</mat-icon>
             <span matListItemTitle>{{ item.label }}</span>
             @if (item.route === helpRoute && helpBadge > 0) {
               <span matListItemMeta
-                    class="!self-center !ml-2 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-amber-400 text-indigo-950 text-xs font-semibold flex items-center justify-center"
+                    class="!self-center !ml-2 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-amber-400 text-brand-950 text-xs font-semibold flex items-center justify-center"
                     data-testid="help-badge"
                     [attr.aria-label]="helpBadge + (helpBadge === 1 ? ' member needs' : ' members need') + ' staff'">
                 {{ helpBadge }}
@@ -43,7 +44,7 @@ interface NavItem {
             @if (item.route === issuesRoute && awaitingReview() > 0) {
               <!-- !ml-2 replaces MDC's 28px gap before trailing content, which would squeeze the label -->
               <span matListItemMeta
-                    class="!self-center !ml-2 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-semibold flex items-center justify-center"
+                    class="!self-center !ml-2 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-700 text-white text-xs font-semibold flex items-center justify-center"
                     data-testid="issues-badge"
                     [attr.aria-label]="awaitingReview() + ' equipment reports awaiting review'">
                 {{ awaitingReview() }}
@@ -51,7 +52,7 @@ interface NavItem {
             }
             @if (item.route === chatReportsRoute && chatReportsBadge > 0) {
               <span matListItemMeta
-                    class="!self-center !ml-2 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-semibold flex items-center justify-center"
+                    class="!self-center !ml-2 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-700 text-white text-xs font-semibold flex items-center justify-center"
                     data-testid="chat-reports-badge"
                     [attr.aria-label]="chatReportsBadge + (chatReportsBadge === 1 ? ' reported message' : ' reported messages') + ' awaiting review'">
                 {{ chatReportsBadge }}
@@ -62,7 +63,7 @@ interface NavItem {
       </mat-nav-list>
 
       <!-- Footer -->
-      <div class="px-4 py-3 border-t border-indigo-700 text-xs text-indigo-400">
+      <div class="px-4 py-3 border-t border-brand-700 text-xs text-brand-300">
         UREC Live &copy; 2025
       </div>
     </div>

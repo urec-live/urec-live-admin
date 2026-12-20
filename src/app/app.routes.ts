@@ -54,6 +54,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'chat-reports/ai',
+        loadComponent: () =>
+          import('./features/chat-reports/ai-reports.component').then((m) => m.AiReportsComponent),
+      },
+      {
         path: 'exercises',
         loadComponent: () =>
           import('./features/exercises/exercises.component').then(

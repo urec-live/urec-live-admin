@@ -24,6 +24,7 @@ import {
   ChatChannel,
   ChatReportGroup,
 } from '../../core/models/chat-report.model';
+import { ReportTabsComponent } from './report-tabs.component';
 
 @Component({
   selector: 'app-chat-reports',
@@ -38,9 +39,11 @@ import {
     MatSlideToggleModule,
     MatSnackBarModule,
     MatTooltipModule,
+    ReportTabsComponent,
   ],
   template: `
     <div class="p-6 max-w-screen-xl mx-auto">
+      <app-report-tabs />
 
       <!-- Header -->
       <div class="flex flex-wrap items-start justify-between gap-4 mb-6">

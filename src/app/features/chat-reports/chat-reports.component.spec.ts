@@ -6,6 +6,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
 import { ChatReportService } from '../../core/services/chat-report.service';
+import { provideRouter } from '@angular/router';
+import { AiReportService } from '../../core/services/ai-report.service';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
@@ -100,7 +102,16 @@ describe('ChatReportsComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [ChatReportsComponent],
-      providers: [provideNoopAnimations(), { provide: ChatReportService, useValue: service }],
+      providers: [
+        provideNoopAnimations(),
+        provideRouter([]),
+        { provide: ChatReportService, useValue: service },
+        // The AI answers tab's count
+        {
+          provide: AiReportService,
+          useValue: jasmine.createSpyObj('AiReportService', { loadSummary: of({ open: 0 }) }, { summary: signal(null) }),
+        },
+      ],
     })
       .overrideProvider(MatSnackBar, { useValue: snackBar })
       .overrideProvider(MatDialog, { useValue: dialog })

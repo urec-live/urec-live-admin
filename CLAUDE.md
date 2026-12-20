@@ -124,6 +124,8 @@ src/
 | `/activity` | ActivityComponent | Activity feed |
 | `/live-monitor` | LiveMonitorComponent | Real-time machine grid |
 | `/floor-map` | FloorMapEditorComponent | Floor CRUD + drag-and-drop equipment positions |
+| `/chat-reports` | ChatReportsComponent | Reported chat messages |
+| `/chat-reports/ai` | AiReportsComponent | Reported AI tab answers and Matt conversations (a tab on Chat Reports) |
 
 All routes except `/login` are wrapped in `ShellComponent` and protected by `AuthGuard`.
 
@@ -171,6 +173,7 @@ All routes except `/login` are wrapped in `ShellComponent` and protected by `Aut
 - **Keep message** dismisses the open reports; **Remove message** (asks first) shows "Removed by staff" in place of the message for members, live, and marks the reports actioned. A 404/409 means another admin got there first: it says so and reloads. "Show resolved" lists closed reports too
 - `ChatReportStore` (root, started/stopped by the shell) polls `GET /api/admin/chat-reports/summary` every 30 s; the first load is a silent baseline, and later increases in open reports get a toast with **View**. `stop()` also clears `ChatReportService.summary`, since root services outlive a sign-out and the next admin would otherwise see the last one's count. The shell passes `openMessages()` to the sidebar's `chatReportsBadge` input (red badge). The label is "Chat Reports" because "Reported Messages" didn't fit next to a 2-digit badge (`shell-sidebar-layout.spec.ts` checks)
 - Activity page labels `CHAT_MESSAGE_REPORTED`, `CHAT_REPORT_DISMISSED`, `CHAT_MESSAGE_REMOVED`
+- **AI answers** tab (`/chat-reports/ai`, `AiReportsComponent` + `AiReportService`, `/api/admin/ai-reports`): reports of AI tab answers and Matt, carrying the reported text (question and answer, or Matt's last lines), from members or guests. Same layout: oldest open first, Show resolved, source filter, 30 s refresh; **Mark handled** / **No action needed** ask first and delete nothing. `ReportTabsComponent` ("Chat messages | AI answers", open AI count) sits on both pages; there's no sidebar entry or badge, to keep the initial bundle under budget. Testing: `docs/AI_REPORTS_TESTING.md`
 - The initial bundle sits just under its 500 kB warning budget, and the global Tailwind CSS counts toward it: prefer utility classes the app already uses (on 2026-11-03 nine new ones on this page were enough to tip it over)
 
 ### Auth
@@ -258,7 +261,7 @@ npx ng test --watch=false --browsers=ChromeHeadless   # Karma + Jasmine
 - Keep component styles small (`anyComponentStyle` budget: 6kb warning / 10kb error) — prefer Tailwind utilities
 - Karma loads the app's global styles (Material theme + Tailwind), so layout bugs can be tested by measuring rendered elements (`getBoundingClientRect`, `scrollWidth`); see `shell-sidebar-layout.spec.ts`. Roboto isn't loaded in tests, but the fallback font measures within a pixel for the sidebar labels
 - Specs can't import `WebsocketService` (or `LiveMonitorComponent`): `sockjs-client` references Node's `global`, which isn't defined in the browser. The same bare `global` ships in the production Live Monitor bundle, so that page likely crashes on load until `window.global = window` is defined
-- Testing guides: `EQUIPMENT_ISSUES_TESTING.md`, `HELP_REQUESTS_TESTING.md`, `BACKEND_UNREACHABLE_TESTING.md`, `CHAT_MEDIA_TESTING.md` and `CHAT_PHOTOS_TESTING.md`
+- Testing guides: `EQUIPMENT_ISSUES_TESTING.md`, `HELP_REQUESTS_TESTING.md`, `BACKEND_UNREACHABLE_TESTING.md`, `CHAT_MEDIA_TESTING.md`, `CHAT_PHOTOS_TESTING.md` and `AI_REPORTS_TESTING.md`
 
 ---
 

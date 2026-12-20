@@ -127,6 +127,20 @@ describe('ChatReportsComponent', () => {
     expect(el().querySelectorAll('mat-card[data-testid^="report-"]').length).toBe(2);
   });
 
+  it('shows the oldest open report first and filters by channel', () => {
+    service.getGrouped.and.returnValue(of([
+      group({ reports: [report({ reportedAt: '2026-12-10T12:00:00Z' })] }),
+      group({ channel: 'DM', messageId: 20, reports: [report({ reportedAt: '2026-12-09T12:00:00Z' })] }),
+    ]));
+    render();
+    const first = el().querySelector('mat-card[data-testid^="report-"]');
+    expect(first?.getAttribute('data-testid')).toBe('report-DM-20');
+    fixture.componentInstance.channel.set('COMMUNITY');
+    fixture.detectChanges();
+    expect(card('DM-20')).toBeNull();
+    expect(card('COMMUNITY-10')).not.toBeNull();
+  });
+
   it('shows who said what, where, and every report on it', () => {
     render();
 
@@ -206,14 +220,14 @@ describe('ChatReportsComponent', () => {
     expect(service.remove).not.toHaveBeenCalled();
   });
 
-  it('dismisses reports without asking', () => {
+  it('dismisses reports after confirmation', () => {
     service.dismiss.and.returnValue(of(group({ openCount: 0, reports: [report({ status: 'DISMISSED' })] })));
     render();
 
     click(card('DM-20'), '[data-testid="dismiss"]');
     fixture.detectChanges();
 
-    expect(dialog.open).not.toHaveBeenCalled();
+    expect((dialog.open.calls.mostRecent().args[1]?.data as ConfirmDialogData).title).toBe('Keep this message?');
     expect(service.dismiss).toHaveBeenCalledOnceWith('DM', 20);
     expect(card('DM-20')).toBeNull();
   });
@@ -275,5 +289,7 @@ describe('ChatReportsComponent', () => {
     service.getGrouped.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
     render();
     expect(snackBar.open).toHaveBeenCalledWith('Failed to load reported messages', 'Dismiss', { duration: 3000 });
+    expect(text(el(), '[role=alert]')).toContain('Couldn’t load reported messages');
+    expect(el().querySelector('[data-testid=empty]')).toBeNull();
   });
 });

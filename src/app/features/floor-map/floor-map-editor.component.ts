@@ -422,11 +422,17 @@ const DRAFT_KEY = 'floorMap.draft.';
                           >
                             {{ eq.name }}
                           </div>
-                          <!-- Remove from floor button -->
+                          <!-- Remove from floor button: grows slower than the copy, centred on the circle's top-right edge -->
                           <button
-                            class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full
+                            class="absolute bg-red-500 text-white rounded-full
                                    flex items-center justify-center opacity-0 group-hover:opacity-100
-                                   transition-opacity text-[10px] leading-none cursor-pointer"
+                                   transition-opacity leading-none cursor-pointer"
+                            [style.width.px]="removeButton(eq.size).size"
+                            [style.height.px]="removeButton(eq.size).size"
+                            [style.font-size.px]="removeButton(eq.size).font"
+                            [style.left.px]="removeButton(eq.size).left"
+                            [style.top.px]="removeButton(eq.size).top"
+                            data-testid="remove-copy"
                             (click)="removeFromFloor(eq, $event)"
                           >
                             ×
@@ -1567,6 +1573,22 @@ export class FloorMapEditorComponent implements OnInit {
         e.id === id && e.size !== s ? { ...e, size: s, ...this.clampToView(e.canvasX, e.canvasY, s), isDirty: true } : e,
       ),
     );
+  }
+
+  /**
+   * The × on a copy `size` wide. Its width grows with the square root of the copy's, so it's 16 px at
+   * the default 40 but 11 px on a 20 px copy (which it used to nearly cover) and 32 px on a 160 px one.
+   * Its centre sits on the circle's edge at the top right, so at most half of it covers the copy.
+   */
+  removeButton(size: number) {
+    const button = Math.round(16 * Math.sqrt(size / MARKER_SIZE));
+    const edge = (size / 2) * Math.SQRT1_2; // from the circle's centre to its top-right edge, along each axis
+    return {
+      size: button,
+      font: Math.round(button * 0.625), // 10 px at 16, as before
+      left: size / 2 + edge - button / 2,
+      top: size / 2 - edge - button / 2,
+    };
   }
 
   removeFromFloor(eq: CanvasEquipment, event: Event) {

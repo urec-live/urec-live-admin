@@ -244,3 +244,29 @@ summary {
     height: 580px;
   }
 }
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.map-tools input[type='number'] {
+  width: 68px;
+}
+.map-hint {
+  margin: 5px 0;
+  font-size: 12px;
+}
+svg {
+  cursor: grab;
+}
+svg:active {
+  cursor: grabbing;
+}
+.grid-overlay {
+  pointer-events: none;
+  stroke: none;
+}

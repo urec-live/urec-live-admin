@@ -33,6 +33,8 @@ import {
   wire,
 } from './photo-inventory';
 
+type Viewport = [number, number, number, number];
+
 interface Summary {
   created: number;
   matched: number;
@@ -58,7 +60,7 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
   private key = '';
   private images: Images = {};
   private start?: Inventory;
-  private drag?: { view: string; x: number; y: number; px: number; py: number };
+  private drag?: { id: number; x: number; y: number; px: number; py: number; scale: number; pin?: Pin };
   ctx!: Context;
   d?: Inventory;
   history: Inventory[] = [];
@@ -74,7 +76,13 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
   brand = '';
   muscle = '';
   state = '';
-  zoom = true;
+  viewport?: Viewport;
+  fullFloor = false;
+  grid = true;
+  snap = false;
+  gridSize = 20;
+  selectedIds = new Set<string>();
+  showOtherPins = false;
   summary?: Summary;
   points(ps?: { x: number; y: number }[]) {
     return ps?.map((p) => p.x + ',' + p.y).join(' ');
@@ -116,10 +124,13 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
     ].sort();
   }
   get view(): string {
-    if (this.drag) return this.drag.view;
+    return this.mapBounds.join(' ');
+  }
+  private get mapBounds(): Viewport {
+    if (this.viewport) return this.viewport;
     const f = this.floor;
     const points = this.d?.pins || [];
-    if (!this.zoom || !points.length) return '0 0 ' + f.width + ' ' + f.height;
+    if (this.fullFloor || !points.length) return [0, 0, f.width, f.height];
     const xs = points.map((p) => p.floorX),
       ys = points.map((p) => p.floorY);
     const x = Math.min(...xs) - 65,
@@ -129,7 +140,46 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
       y,
       Math.max(360, Math.max(...xs) - x + 65),
       Math.max(320, Math.max(...ys) - y + 65),
-    ].join(' ');
+    ];
+  }
+  fit(fullFloor: boolean) {
+    this.viewport = undefined;
+    this.fullFloor = fullFloor;
+  }
+  zoomMap(factor: number, event?: WheelEvent) {
+    if (this.drag) return;
+    const [x, y, width, height] = this.mapBounds;
+    const matrix = (event?.currentTarget as SVGSVGElement | undefined)?.getScreenCTM();
+    const anchor = event && matrix
+      ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+      : { x: x + width / 2, y: y + height / 2 };
+    const nextWidth = Math.max(40, Math.min(this.floor.width * 4, width * factor));
+    const ratio = nextWidth / width;
+    this.viewport = [
+      anchor.x + (x - anchor.x) * ratio,
+      anchor.y + (y - anchor.y) * ratio,
+      nextWidth,
+      height * ratio,
+    ];
+  }
+  wheel(event: WheelEvent) {
+    event.preventDefault();
+    this.zoomMap(Math.exp(Math.max(-100, Math.min(100, event.deltaY)) * 0.004), event);
+  }
+  get resizedPins() {
+    return this.d?.pins.filter((pin) => this.selectedIds.has(pin.id)) ?? [];
+  }
+  resizeSelected(size: number) {
+    if (!Number.isFinite(size)) return;
+    const diameter = Math.max(20, Math.min(160, Math.round(size)));
+    const changed = this.resizedPins.filter((pin) => pin.floorSize !== diameter);
+    if (!changed.length) return;
+    this.remember();
+    for (const pin of changed) {
+      pin.floorSize = diameter;
+      pin.confirmed = false;
+    }
+    this.save();
   }
   problem(p: Pin) {
     const t = this.type(p);
@@ -188,6 +238,10 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
         : p.identity === 'Uncertain'
           ? 'Uncertain'
           : 'Pending';
+  }
+  mapPinVisible(p: Pin) {
+    if (!this.selected || this.showOtherPins) return this.visible(p);
+    return p.confirmed || this.selectedIds.has(p.id);
   }
   visible(p: Pin) {
     const t = this.type(p);
@@ -319,7 +373,27 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
     reconcile(this.d!, this.ctx);
     this.save();
   }
+  pickWithKey(pin: Pin, event: Event) {
+    if (!(event instanceof KeyboardEvent) || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    this.pick(pin, event);
+  }
+  pick(p: Pin, event: MouseEvent | KeyboardEvent) {
+    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      const ids = new Set(this.selectedIds);
+      if (ids.has(p.id)) ids.delete(p.id);
+      else ids.add(p.id);
+      this.select(ids.has(p.id) ? p : this.d?.pins.find((pin) => ids.has(pin.id)));
+      this.selectedIds = ids;
+      return;
+    }
+    this.select(p);
+  }
   select(p?: Pin, index = 0) {
+    if (!p || p.id !== this.selected) {
+      this.selectedIds = new Set(p ? [p.id] : []);
+      this.showOtherPins = false;
+    }
     this.selected = p?.id || '';
     this.photo = index;
     URL.revokeObjectURL(this.url);
@@ -480,40 +554,46 @@ export class PhotoReviewComponent implements OnInit, OnDestroy {
     }
     this.save();
   }
-  down(e: PointerEvent, p: Pin) {
-    e.preventDefault();
-    this.select(p);
-    this.start = structuredClone(this.d!);
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  down(event: PointerEvent, pin?: Pin) {
+    if (this.drag || event.button !== 0) return;
+    if (pin) {
+      event.stopPropagation();
+      this.pick(pin, event);
+      if (event.shiftKey || event.ctrlKey || event.metaKey) return;
+      this.start = structuredClone(this.d!);
+    }
+    const target = event.currentTarget as SVGGraphicsElement;
+    const scale = target.getScreenCTM()?.a;
+    if (!scale) return;
+    event.preventDefault();
+    this.viewport = this.mapBounds;
+    target.setPointerCapture(event.pointerId);
     this.drag = {
-      view: this.view,
-      x: e.clientX,
-      y: e.clientY,
-      px: p.floorX,
-      py: p.floorY,
+      id: event.pointerId, x: event.clientX, y: event.clientY, scale, pin,
+      px: pin?.floorX ?? this.viewport[0], py: pin?.floorY ?? this.viewport[1],
     };
   }
-  move(e: PointerEvent) {
-    if (!this.drag || !this.pin) return;
-    const m = (e.currentTarget as SVGSVGElement).getScreenCTM()!;
-    const a = this.drag;
-    this.pin.floorX = Math.min(
-      this.floor.width,
-      Math.max(0, Math.round(a.px + (e.clientX - a.x) / m.a)),
-    );
-    this.pin.floorY = Math.min(
-      this.floor.height,
-      Math.max(0, Math.round(a.py + (e.clientY - a.y) / m.d)),
-    );
+  move(event: PointerEvent) {
+    const drag = this.drag;
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = (event.clientX - drag.x) / drag.scale;
+    const dy = (event.clientY - drag.y) / drag.scale;
+    if (!dx && !dy) return;
+    if (drag.pin) {
+      const step = this.snap ? this.gridSize : 1;
+      drag.pin.floorX = Math.max(0, Math.min(this.floor.width, Math.round((drag.px + dx) / step) * step));
+      drag.pin.floorY = Math.max(0, Math.min(this.floor.height, Math.round((drag.py + dy) / step) * step));
+    } else {
+      const [, , width, height] = this.mapBounds;
+      this.viewport = [drag.px - dx, drag.py - dy, width, height];
+    }
   }
-  up() {
-    if (
-      this.drag &&
-      this.pin &&
-      (this.pin.floorX !== this.drag.px || this.pin.floorY !== this.drag.py)
-    ) {
+  up(event: PointerEvent) {
+    const drag = this.drag;
+    if (!drag || drag.id !== event.pointerId) return;
+    if (drag.pin && (drag.pin.floorX !== drag.px || drag.pin.floorY !== drag.py)) {
       this.remember(this.start);
-      this.pin.confirmed = false;
+      drag.pin.confirmed = false;
       this.save();
     }
     this.drag = undefined;

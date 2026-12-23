@@ -78,15 +78,40 @@
           <span class="Uncertain">? Uncertain</span
           ><span class="Conflict">! Conflict</span>
           <span class="space"></span>
-          <button (click)="zoom = !zoom">
-            {{ zoom ? 'Full floor' : 'Fit pins' }}
-          </button>
+          <button aria-label="Zoom out" (click)="zoomMap(1.25)">−</button>
+          <button aria-label="Zoom in" (click)="zoomMap(0.8)">+</button>
+          <button (click)="fit(false)">Fit pins</button>
+          <button (click)="fit(true)">Full floor</button>
+          @if (pin) {
+            <button (click)="showOtherPins = !showOtherPins">
+              {{ showOtherPins ? 'Focus selection' : 'Show other pins' }}
+            </button>
+          }
         </div>
+        <div class="map-tools">
+          <label><input type="checkbox" [(ngModel)]="grid" /> Grid</label>
+          <select aria-label="Grid spacing in floor pixels" [(ngModel)]="gridSize">
+            <option [ngValue]="10">10 px</option>
+            <option [ngValue]="20">20 px</option>
+            <option [ngValue]="40">40 px</option>
+          </select>
+          <label><input type="checkbox" [(ngModel)]="snap" /> Snap to grid</label>
+          @if (resizedPins.length) {
+            <label>Diameter ({{ resizedPins.length }} selected)
+              <input #diameter type="number" min="20" max="160" step="1"
+                [value]="pin?.floorSize" (change)="resizeSelected(diameter.valueAsNumber)" />
+            </label>
+          }
+        </div>
+        <p class="map-hint">Scroll to zoom. Drag the map to pan. Shift-click equipment in the list to select multiple.</p>
         <svg
           [attr.viewBox]="view"
+          (wheel)="wheel($event)"
+          (pointerdown)="down($event)"
           (pointermove)="move($event)"
-          (pointerup)="up()"
-          (pointercancel)="up()"
+          (pointerup)="up($event)"
+          (pointercancel)="up($event)"
+          (lostpointercapture)="up($event)"
           aria-label="Floor map"
         >
           @for (a of floor.layout?.areas; track a.id) {
@@ -122,8 +147,17 @@
               }
             }
           }
+          @if (grid) {
+            <defs>
+              <pattern id="review-grid" [attr.width]="gridSize" [attr.height]="gridSize" patternUnits="userSpaceOnUse">
+                <path [attr.d]="'M ' + gridSize + ' 0 H 0 V ' + gridSize"
+                  fill="none" stroke="#527b75" stroke-opacity=".45" stroke-width="1" vector-effect="non-scaling-stroke" />
+              </pattern>
+            </defs>
+            <rect class="grid-overlay" [attr.width]="floor.width" [attr.height]="floor.height" fill="url(#review-grid)" />
+          }
           @for (p of draft.pins; track p.id; let i = $index) {
-            @if (visible(p)) {
+            @if (mapPinVisible(p)) {
               <g
                 [attr.transform]="
                   'translate(' + p.floorX + ' ' + p.floorY + ')'
@@ -131,13 +165,14 @@
                 (pointerdown)="down($event, p)"
                 role="button"
                 tabindex="0"
-                (keydown.enter)="select(p)"
+                (keydown)="pickWithKey(p, $event)"
+                [attr.aria-pressed]="selectedIds.has(p.id)"
                 [attr.aria-label]="type(p).name + ' #' + p.copy"
               >
                 <title>
                   {{ type(p).name }} #{{ p.copy }} · {{ status(p) }}
                 </title>
-                @if (selected === p.id) {
+                @if (selectedIds.has(p.id)) {
                   <circle
                     [attr.r]="p.floorSize / 2 + 5"
                     fill="none"
@@ -166,7 +201,7 @@
         <div class="list">
           @for (p of draft.pins; track p.id; let i = $index) {
             @if (visible(p)) {
-              <button [class.active]="p.id === selected" (click)="select(p)">
+              <button [class.active]="selectedIds.has(p.id)" [attr.aria-pressed]="selectedIds.has(p.id)" (click)="pick(p, $event)">
                 <b>{{ i + 1 }}</b> {{ type(p).name }} #{{ p.copy }}
                 <small [class]="status(p)">{{ status(p) }}</small>
               </button>

@@ -375,6 +375,28 @@ describe('Floor map editor', () => {
         fixture.detectChanges();
       };
 
+      it("grows the × slower than the copy, centred on the circle's top-right edge", () => {
+        const measure = (size: number) => {
+          editor.canvasEquipment.update((list) => list.map((e) => ({ ...e, size })));
+          fixture.detectChanges();
+          const c = circle().getBoundingClientRect();
+          const x = markers()[0].querySelector<HTMLElement>('[data-testid="remove-copy"]')!.getBoundingClientRect();
+          const zoom = c.width / size;
+          return {
+            width: Math.round(x.width / zoom),
+            // where the ×'s centre is from the circle's centre, in floor pixels, right and up
+            right: (x.left + x.width / 2 - (c.left + c.width / 2)) / zoom,
+            up: (c.top + c.height / 2 - (x.top + x.height / 2)) / zoom,
+          };
+        };
+        for (const [size, width] of [[20, 11], [40, 16], [160, 32]]) {
+          const m = measure(size);
+          expect(m.width).withContext(`× on a ${size} px copy`).toBe(width); // 16 px everywhere before
+          expect(m.right).withContext(`right on ${size}`).toBeCloseTo((size / 2) * Math.SQRT1_2, 0);
+          expect(m.up).withContext(`up on ${size}`).toBeCloseTo((size / 2) * Math.SQRT1_2, 0);
+        }
+      });
+
       it('Ctrl-drag resizes a copy without moving it, its edge following the pointer, as one undo step', () => {
         expect(circle().style.width).toBe('40px');
         resize({ ctrlKey: true }, 120, 140, 130); // grabbed at the edge (20 from the centre), let go 30 out

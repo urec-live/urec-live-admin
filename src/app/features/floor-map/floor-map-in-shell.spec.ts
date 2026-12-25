@@ -73,5 +73,21 @@ describe('Floor map in the dashboard', () => {
     const middle = map.top + editor.pan().y + (floor.height / 2) * editor.zoom();
     expect(middle).toBeGreaterThan(map.top);
     expect(middle).toBeLessThan(dashboard.bottom);
+
+    // Rooms & places: the same, and as wide as the window leaves it (its floor is wider than that at 100%)
+    editor.setMode('areas');
+    fixture.detectChanges();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    fixture.detectChanges();
+    const rooms = fixture.nativeElement.querySelector('app-floor-layout-editor') as HTMLElement;
+    const drawing = rooms.querySelector('svg')!.getBoundingClientRect();
+    const shown = rooms.querySelector('svg')!.parentElement!.getBoundingClientRect();
+    expect(shown.bottom).toBeLessThanOrEqual(dashboard.bottom + 1);
+    expect(shown.height).toBeGreaterThan(100);
+    expect(rooms.getBoundingClientRect().right).toBeLessThanOrEqual(dashboard.right + 1);
+    expect(drawing.left).toBeGreaterThanOrEqual(shown.left);
+    expect(drawing.right).toBeLessThanOrEqual(shown.right);
+    expect(drawing.top).toBeGreaterThanOrEqual(shown.top);
+    expect(drawing.bottom).toBeLessThanOrEqual(shown.bottom);
   });
 });

@@ -1,10 +1,13 @@
 import {
   Component,
+  ElementRef,
   Input,
   Output,
   EventEmitter,
   OnChanges,
   OnDestroy,
+  SimpleChanges,
+  ViewChild,
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -15,6 +18,7 @@ import {
   FloorLayout,
 } from '../../core/models/floor-plan.model';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
+import { FloorBox, FloorZoom } from './floor-zoom';
 
 export const AREA_COLORS: Record<string, string> = {
   pool: '#D9EEF7',
@@ -67,16 +71,27 @@ export const AREA_COLORS: Record<string, string> = {
     `,
   ],
   template: `
-    <div class="flex-1 overflow-auto bg-gray-100 p-4">
+    <!-- Zooms and pans like Equipment positions: the wheel or a pinch zooms, dragging anything unselected pans -->
+    <div
+      #viewport
+      class="flex-1 relative overflow-hidden bg-gray-100 cursor-grab"
+      (wheel)="onWheel($event)"
+      (mousedown)="startPan($event)"
+    >
       <svg
-        #surface
         [attr.width]="floor.width"
         [attr.height]="floor.height"
-        class="bg-white rounded-xl border border-gray-200"
+        class="absolute bg-white rounded-xl"
+        style="left: 0; top: 0; transform-origin: 0 0"
+        [style.transform]="'translate(' + pan().x + 'px, ' + pan().y + 'px) scale(' + zoom() + ')'"
         aria-label="Floor area editor"
       >
         @for (a of draft.areas; track a.id) {
-          <g (mousedown)="drag($event, a, surface)" style="cursor:move">
+          <g
+            (mousedown)="drag($event, a)"
+            (click)="select(a)"
+            [style.cursor]="selectedId === a.id ? 'move' : null"
+          >
             @if (a.shape === 'rect') {
               <rect
                 [attr.x]="a.x"
@@ -86,14 +101,14 @@ export const AREA_COLORS: Record<string, string> = {
                 rx="8"
                 [attr.fill]="colors[a.kind]"
                 [attr.stroke]="selectedId === a.id ? '#193D75' : '#B8C7BE'"
-                [attr.stroke-width]="selectedId === a.id ? 5 : 2"
+                [attr.stroke-width]="selectedId === a.id ? 4 / zoom() : 2"
               />
             } @else {
               <polygon
                 [attr.points]="points(a)"
                 [attr.fill]="colors[a.kind]"
                 [attr.stroke]="selectedId === a.id ? '#193D75' : '#B8C7BE'"
-                [attr.stroke-width]="selectedId === a.id ? 5 : 2"
+                [attr.stroke-width]="selectedId === a.id ? 4 / zoom() : 2"
               />
             }
             <text
@@ -120,27 +135,29 @@ export const AREA_COLORS: Record<string, string> = {
             />
           }
         }
+        <!-- Divided by the zoom, so the handles stay 16-18 px on screen at any zoom -->
         @if (selected; as a) {
           @if (a.shape === 'rect') {
             <rect
-              [attr.x]="a.x! + a.width! - 8"
-              [attr.y]="a.y! + a.height! - 8"
-              width="16"
-              height="16"
+              [attr.x]="a.x! + a.width! - 8 / zoom()"
+              [attr.y]="a.y! + a.height! - 8 / zoom()"
+              [attr.width]="16 / zoom()"
+              [attr.height]="16 / zoom()"
               fill="#193D75"
               style="cursor:se-resize"
-              (mousedown)="drag($event, a, surface, 'resize')"
+              (mousedown)="drag($event, a, 'resize')"
             />
           } @else {
             @for (p of a.points; track $index) {
               <circle
                 [attr.cx]="p.x"
                 [attr.cy]="p.y"
-                r="9"
+                [attr.r]="9 / zoom()"
                 fill="#193D75"
                 stroke="white"
+                [attr.stroke-width]="1 / zoom()"
                 style="cursor:crosshair"
-                (mousedown)="drag($event, a, surface, 'vertex', $index)"
+                (mousedown)="drag($event, a, 'vertex', $index)"
               />
             }
           }
@@ -150,7 +167,9 @@ export const AREA_COLORS: Record<string, string> = {
     <aside class="w-72 border-l bg-white overflow-auto p-4 space-y-3">
       <h2 class="font-semibold text-gray-800">Rooms & places</h2>
       <p class="text-xs text-gray-500">
-        Drag an area to move it. Drag a corner or polygon vertex to reshape it.
+        Click an area to select it, then drag it to move it, or drag a corner to
+        reshape it. Dragging anywhere else moves the map; hold Shift to do that
+        over the selected area. The mouse wheel zooms.
       </p>
       <div class="flex gap-2">
         <button (click)="add('rect')">+ Rectangle</button
@@ -247,7 +266,10 @@ export const AREA_COLORS: Record<string, string> = {
     </aside>
   `,
 })
-export class FloorLayoutEditorComponent implements OnChanges, OnDestroy {
+export class FloorLayoutEditorComponent
+  extends FloorZoom
+  implements OnChanges, OnDestroy
+{
   @Input({ required: true }) floor!: FloorPlan;
   @Output() dirtyChange = new EventEmitter<boolean>();
   @Output() saved = new EventEmitter<FloorPlan>();
@@ -261,7 +283,32 @@ export class FloorLayoutEditorComponent implements OnChanges, OnDestroy {
   kinds = Object.keys(AREA_COLORS);
   rectFields = ['x', 'y', 'width', 'height'] as const;
   private stopDrag: (() => void) | null = null;
-  ngOnChanges() {
+  @ViewChild('viewport') viewportRef?: ElementRef<HTMLElement>;
+  /** All of the floor, so areas can go anywhere on it... */
+  readonly view = (): FloorBox => ({
+    x: 0,
+    y: 0,
+    width: this.floor.width,
+    height: this.floor.height,
+  });
+  /** ...but Fit shows its areas with a margin: Level 5's fill only the east of its floor. */
+  protected override frame(): FloorBox {
+    const all = this.draft.areas.map((a) => this.bounds(a));
+    const { width, height } = this.floor;
+    const x = Math.max(0, Math.min(...all.map((b) => b.x)) - 40);
+    const y = Math.max(0, Math.min(...all.map((b) => b.y)) - 40);
+    const right = Math.min(width, Math.max(...all.map((b) => b.x + b.width)) + 40);
+    const bottom = Math.min(height, Math.max(...all.map((b) => b.y + b.height)) + 40);
+    // No areas, or numbers typed so far off the floor that nothing of them is on it
+    if (!(right > x && bottom > y)) return this.view();
+    return { x, y, width: right - x, height: bottom - y };
+  }
+  ngOnChanges(changes: SimpleChanges) {
+    // The same floor comes back after a save: keep the zoom and the selection then.
+    if (changes['floor'].previousValue?.id !== this.floor.id) {
+      this.selectedId = '';
+      requestAnimationFrame(() => this.fit()); // once this floor is on screen
+    } else if (this.dirty) return; // reloaded for something else (machines, the floor's name): keep the edits
     this.draft = structuredClone(
       this.floor.layout ?? { version: 1, areas: [] },
     );
@@ -295,19 +342,31 @@ export class FloorLayoutEditorComponent implements OnChanges, OnDestroy {
   points(a: FloorArea) {
     return a.points?.map((p) => `${p.x},${p.y}`).join(' ');
   }
+  /** A new 200 x 150 area, in the middle of what's on screen so it can't land out of sight. */
   add(shape: 'rect' | 'polygon') {
+    const box = this.viewportRef?.nativeElement;
+    const middle = (shown = 0, pan: number, size: number, floor: number) =>
+      Math.max(
+        0,
+        Math.min(
+          Math.round((shown / 2 - pan) / this.zoom() - size / 2),
+          floor - size,
+        ),
+      );
+    const x = middle(box?.clientWidth, this.pan().x, 200, this.floor.width);
+    const y = middle(box?.clientHeight, this.pan().y, 150, this.floor.height);
     const a: FloorArea = {
       id: crypto.randomUUID(),
       name: 'New area',
       kind: 'room',
       shape,
       ...(shape === 'rect'
-        ? { x: 40, y: 40, width: 200, height: 150 }
+        ? { x, y, width: 200, height: 150 }
         : {
             points: [
-              { x: 40, y: 40 },
-              { x: 240, y: 40 },
-              { x: 140, y: 190 },
+              { x, y },
+              { x: x + 200, y },
+              { x: x + 100, y: y + 150 },
             ],
           }),
     };
@@ -338,23 +397,37 @@ export class FloorLayoutEditorComponent implements OnChanges, OnDestroy {
     this.selectedId = '';
     this.changed();
   }
+  /** A click on an area selects it, unless it's the end of a pan. */
+  select(a: FloorArea) {
+    if (!this.moved) this.selectedId = a.id;
+  }
+  /**
+   * Moves or reshapes the selected area. Any other drag is left to `startPan`: the building outline and
+   * its big rooms cover the floor, so if every area moved there would be nowhere to pan from.
+   */
   drag(
     event: MouseEvent,
     a: FloorArea,
-    svg: Element,
     mode: 'move' | 'resize' | 'vertex' = 'move',
     index = 0,
   ) {
+    if (event.button !== 0 || event.shiftKey || a.id !== this.selectedId)
+      return;
     event.preventDefault();
     event.stopPropagation();
     this.stopDrag?.();
-    this.selectedId = a.id;
     const original = structuredClone(a),
-      b = this.bounds(a),
-      rect = svg.getBoundingClientRect();
+      b = this.bounds(a);
+    // The floor pixel under the pointer (up to a constant), at the zoom and pan of the moment, since the
+    // wheel works during a drag too. Whole pixels, so zoomed drags don't leave long decimals in the fields.
+    const at = (e: MouseEvent) => ({
+      x: (e.clientX - this.pan().x) / this.zoom(),
+      y: (e.clientY - this.pan().y) / this.zoom(),
+    });
+    const from = at(event);
     const move = (e: MouseEvent) => {
-      let dx = ((e.clientX - event.clientX) * this.floor.width) / rect.width,
-        dy = ((e.clientY - event.clientY) * this.floor.height) / rect.height;
+      let dx = Math.round(at(e).x - from.x),
+        dy = Math.round(at(e).y - from.y);
       if (mode === 'resize') {
         a.width = Math.max(
           20,

@@ -2,6 +2,7 @@ import {
   FloorLayoutEditorComponent,
   AREA_COLORS,
 } from './floor-layout-editor.component';
+import { FloorZoom } from './floor-zoom';
 import { Observable } from 'rxjs';
 import {
   Component,
@@ -121,12 +122,23 @@ const DRAFT_KEY = 'floorMap.draft.';
         </div>
       </div>
 
-      @if (loading()) {
+      @if (loading() && !selectedFloor()) {
         <div class="flex-1 flex items-center justify-center">
           <mat-spinner diameter="48"></mat-spinner>
         </div>
       } @else {
-        <div class="flex-1 flex overflow-hidden">
+        <div class="flex-1 flex overflow-hidden relative">
+          <!-- Over the editor, not in its place: the first Fit needs the map on screen, and a reload mustn't
+               throw away the Rooms & places tab with its unsaved edits -->
+          @if (loading()) {
+            <div
+              class="absolute inset-0 z-50 flex items-center justify-center"
+              style="background: rgba(255, 255, 255, 0.6)"
+              data-testid="reloading"
+            >
+              <mat-spinner diameter="48"></mat-spinner>
+            </div>
+          }
           <!-- Floor tabs (left sidebar) -->
           <div class="w-56 border-r border-gray-200 bg-gray-50 flex flex-col">
             <div class="p-3 border-b border-gray-200">
@@ -197,16 +209,16 @@ const DRAFT_KEY = 'floorMap.draft.';
                   <span class="text-xs text-gray-400">
                     {{ selectedFloor()!.width }}×{{ selectedFloor()!.height }}px
                   </span>
-                  @if (mode === 'equipment') {
+                  @if (shownZoom(); as map) {
                     <div class="flex items-center">
-                      <button mat-icon-button (click)="zoomButton(1 / ZOOM_STEP)" matTooltip="Zoom out" aria-label="Zoom out">
+                      <button mat-icon-button (click)="map.zoomButton(1 / ZOOM_STEP)" matTooltip="Zoom out" aria-label="Zoom out">
                         <mat-icon>remove</mat-icon>
                       </button>
-                      <span class="text-xs text-gray-500" data-testid="zoom-level">{{ zoomPercent() }}%</span>
-                      <button mat-icon-button (click)="zoomButton(ZOOM_STEP)" matTooltip="Zoom in" aria-label="Zoom in">
+                      <span class="text-xs text-gray-500" data-testid="zoom-level">{{ map.zoomPercent() }}%</span>
+                      <button mat-icon-button (click)="map.zoomButton(ZOOM_STEP)" matTooltip="Zoom in" aria-label="Zoom in">
                         <mat-icon>add</mat-icon>
                       </button>
-                      <button mat-icon-button (click)="fit()" matTooltip="Fit the floor" aria-label="Fit the floor">
+                      <button mat-icon-button (click)="map.fit()" matTooltip="Fit the floor" aria-label="Fit the floor">
                         <mat-icon>fit_screen</mat-icon>
                       </button>
                     </div>
@@ -712,7 +724,7 @@ const DRAFT_KEY = 'floorMap.draft.';
     }
   `,
 })
-export class FloorMapEditorComponent implements OnInit {
+export class FloorMapEditorComponent extends FloorZoom implements OnInit {
   mode: 'areas' | 'equipment' = 'equipment';
   areaColors = AREA_COLORS;
   layoutDirty = signal(false);
@@ -889,90 +901,16 @@ export class FloorMapEditorComponent implements OnInit {
   @ViewChild('canvasContainer') viewportRef?: ElementRef<HTMLDivElement>;
   @ViewChild('sidebar') sidebarRef?: ElementRef<HTMLDivElement>;
 
-  // --- Zoom and pan (the canvas is scaled by `zoom`, then moved by `pan` inside the viewport) ---
+  // --- Zoom and pan: FloorZoom, which the Rooms & places tab shares ---
 
-  readonly ZOOM_STEP = 1.25;
-  zoom = signal(1);
-  pan = signal({ x: 0, y: 0 });
-  // Not the number pipe: its locale code lands in the shared initial chunk (bundle budget).
-  zoomPercent = computed(() => Math.round(this.zoom() * 100));
-
-  /** Scales by `factor` (from Fit up to 400%) keeping the viewport point (x, y) still. */
-  zoomAt(factor: number, x: number, y: number) {
-    const z = this.zoom();
-    // Never smaller than Fit, so zooming out always ends with the whole floor in view.
-    const next = Math.min(4, Math.max(Math.min(this.fitZoom() || 0.1, 4), z * factor));
-    const p = this.pan();
-    this.zoom.set(next);
-    this.setPan(x - ((x - p.x) * next) / z, y - ((y - p.y) * next) / z);
+  /** The open Rooms & places tab, which has a zoom of its own. */
+  private roomsZoom = signal<FloorZoom | null>(null);
+  @ViewChild(FloorLayoutEditorComponent) set roomsEditor(editor: FloorLayoutEditorComponent | undefined) {
+    this.roomsZoom.set(editor ?? null);
   }
-
-  /** Moves the canvas without losing it: a side bigger than the viewport keeps covering it, a smaller one stays inside. */
-  private setPan(x: number, y: number) {
-    const v = this.view();
-    const box = this.viewportRef?.nativeElement;
-    if (!v.width || !box?.clientWidth || !box.clientHeight) return this.pan.set({ x, y });
-    const keep = (p: number, room: number) => Math.min(Math.max(p, Math.min(0, room)), Math.max(0, room));
-    const z = this.zoom();
-    this.pan.set({
-      x: keep(x, box.clientWidth - v.width * z),
-      y: keep(y, box.clientHeight - v.height * z),
-    });
-  }
-
-  zoomButton(factor: number) {
-    const box = this.viewportRef?.nativeElement;
-    this.zoomAt(factor, (box?.clientWidth ?? 0) / 2, (box?.clientHeight ?? 0) / 2);
-  }
-
-  /** Mouse wheel, or a trackpad pinch (which browsers send as a wheel event with ctrlKey). */
-  onWheel(event: WheelEvent) {
-    event.preventDefault(); // no page scroll, and no browser zoom on ctrl+wheel/pinch
-    const dy = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY; // Firefox counts lines
-    const rect = this.viewportRef!.nativeElement.getBoundingClientRect();
-    this.zoomAt(
-      Math.exp(-dy * (event.ctrlKey ? 0.01 : 0.002)),
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-    );
-  }
-
-  startPan(event: MouseEvent) {
-    if (event.button !== 0) return;
-    event.preventDefault(); // don't select the room labels while dragging
-    const start = { x: event.clientX - this.pan().x, y: event.clientY - this.pan().y };
-    this.moved = false;
-    const onMove = (e: MouseEvent) => {
-      this.moved ||= Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 3;
-      this.setPan(e.clientX - start.x, e.clientY - start.y);
-    };
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  }
-
-  /** Shows the whole floor, centred. Does nothing while the viewport is hidden (Rooms & places). */
-  fit() {
-    const z = this.fitZoom();
-    if (!z) return;
-    const box = this.viewportRef!.nativeElement;
-    const v = this.view();
-    this.zoom.set(z);
-    this.pan.set({
-      x: (box.clientWidth - v.width * z) / 2,
-      y: (box.clientHeight - v.height * z) / 2,
-    });
-  }
-
-  /** The zoom that shows the whole floor with a small margin, or 0 while the viewport is hidden. */
-  private fitZoom() {
-    const v = this.view();
-    const box = this.viewportRef?.nativeElement;
-    if (!v.width || !v.height || !box?.clientWidth || !box.clientHeight) return 0;
-    return Math.min(box.clientWidth / v.width, box.clientHeight / v.height) * 0.95;
+  /** What the toolbar's zoom buttons act on: the tab that's open. */
+  shownZoom(): FloorZoom | null {
+    return this.mode === 'equipment' ? this : this.roomsZoom();
   }
 
   /** After the next render, once the viewport for this floor is on screen. */
@@ -1115,13 +1053,13 @@ export class FloorMapEditorComponent implements OnInit {
     this.applyFloor(floor);
   }
   private applyFloor(floor: FloorPlan) {
-    // A reload after saving re-applies the same floor; keep the admin's zoom then.
+    // A reload after saving re-applies the same floor; keep the admin's zoom and unsaved room edits then.
     if (floor.id !== this.selectedFloor()?.id) {
       this.writeDraft(); // the floor being left, in case its last change hasn't reached the draft yet
+      this.layoutDirty.set(false);
       this.fitSoon();
     }
     this.focusedId.set(null);
-    this.layoutDirty.set(false);
     this.history.set([]);
     this.selectedId.set(null);
     this.selectedFloor.set(floor);
@@ -1302,8 +1240,6 @@ export class FloorMapEditorComponent implements OnInit {
   selectedCopy = computed(() => this.canvasEquipment().find((e) => e.id === this.selectedId()) ?? null);
   readonly minSize = MIN_SIZE;
   readonly maxSize = MAX_SIZE;
-  /** Whether the last pan or machine drag moved, so the click that ends it doesn't stamp. */
-  private moved = false;
 
   toggleStamp(type: FloorPlanEquipment) {
     this.stamp.set(this.stamp()?.id === type.id ? null : type);

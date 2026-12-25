@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { FloorLayoutEditorComponent } from './floor-layout-editor.component';
 import { FloorMapEditorComponent } from './floor-map-editor.component';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
 import { EquipmentService } from '../../core/services/equipment.service';
@@ -816,6 +817,195 @@ describe('Floor map editor', () => {
       expect(editor.pan()).toEqual({ x: -240, y: -260 });
       expect(editor.canvasEquipment()[0].canvasX).toBeCloseTo(130, 5);
       expect(editor.canvasEquipment()[0].isDirty).toBeTrue();
+    });
+  });
+
+  describe('zoom on Rooms & places', () => {
+    const button = (label: string) => el().querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const level = () => el().querySelector('[data-testid="zoom-level"]')!.textContent!.trim();
+    const tab = (name: string) => {
+      Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.trim() === name)!.click();
+      fixture.detectChanges();
+    };
+    const nextFrame = async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      fixture.detectChanges();
+    };
+    const rooms = () =>
+      fixture.debugElement.query((d) => d.componentInstance instanceof FloorLayoutEditorComponent)
+        .componentInstance as FloorLayoutEditorComponent;
+    beforeEach(async () => {
+      fixture.nativeElement.style.display = 'block';
+      fixture.nativeElement.style.height = '700px';
+      fixture.detectChanges();
+      await nextFrame();
+    });
+
+    it('opens fitted, and the toolbar zooms the tab that is open', async () => {
+      const equipmentZoom = editor.zoom();
+      tab('Rooms & places');
+      await nextFrame();
+      const fitted = rooms().zoom();
+      const { clientWidth: w, clientHeight: h } = rooms().viewportRef!.nativeElement;
+      expect(fitted).toBeCloseTo(Math.min(w / 1000, h / 600) * 0.95, 5);
+      expect(level()).toBe(`${Math.round(fitted * 100)}%`);
+
+      button('Zoom in').click();
+      fixture.detectChanges();
+      expect(rooms().zoom()).toBeCloseTo(fitted * 1.25, 5);
+      expect(level()).toBe(`${Math.round(fitted * 125)}%`);
+      for (let i = 0; i < 30; i++) button('Zoom in').click();
+      expect(rooms().zoom()).toBe(4);
+      button('Zoom out').click();
+      expect(rooms().zoom()).toBeCloseTo(3.2, 5);
+      button('Fit the floor').click();
+      expect(rooms().zoom()).toBeCloseTo(fitted, 5);
+      expect(editor.zoom()).toBe(equipmentZoom);
+
+      tab('Equipment positions');
+      await nextFrame();
+      button('Zoom in').click();
+      fixture.detectChanges();
+      expect(editor.zoom()).toBeCloseTo(equipmentZoom * 1.25, 5);
+      expect(level()).toBe(`${Math.round(equipmentZoom * 125)}%`);
+    });
+
+    it('fits each floor as it is opened, and does nothing for a tab closed before its first fit', async () => {
+      tab('Rooms & places');
+      tab('Equipment positions');
+      await nextFrame();
+      tab('Rooms & places');
+      await nextFrame();
+      const fitted = rooms().zoom();
+      button('Zoom in').click();
+      editor.selectFloor({ ...floor, id: 8, width: 2000, height: 1200, layout: null });
+      fixture.detectChanges();
+      await nextFrame();
+      expect(rooms().zoom()).toBeCloseTo(fitted / 2, 5);
+    });
+  });
+
+  describe('while the backend answers', () => {
+    const nextFrame = async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      fixture.detectChanges();
+    };
+    const covered = () => !!el().querySelector('[data-testid="reloading"]');
+    const rooms = () =>
+      fixture.debugElement.query((d) => d.componentInstance instanceof FloorLayoutEditorComponent)
+        ?.componentInstance as FloorLayoutEditorComponent | undefined;
+    const click = (name: string) => {
+      Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes(name))!.click();
+      fixture.detectChanges();
+    };
+    let floors: Subject<FloorPlan[]>;
+    let catalog: Subject<FloorPlanEquipment[]>;
+    /** From here on, the floors and the catalog answer when the test says so, as over a network. */
+    const answerLater = () => {
+      floors = new Subject();
+      catalog = new Subject();
+      service.getAll.and.returnValue(floors);
+      service.getUnassignedEquipment.and.returnValue(catalog);
+    };
+    const size = () => {
+      fixture.nativeElement.style.display = 'block';
+      fixture.nativeElement.style.height = '700px';
+      fixture.detectChanges();
+    };
+
+    it('opens the first floor fitted, although the catalog is still loading', async () => {
+      fixture.destroy();
+      answerLater();
+      fixture = TestBed.createComponent(FloorMapEditorComponent);
+      editor = fixture.componentInstance;
+      size();
+      expect(el().querySelector('mat-spinner')).not.toBeNull();
+      expect(editor.viewportRef).toBeUndefined();
+
+      await nextFrame();
+      floors.next([floor]);
+      fixture.detectChanges();
+      await nextFrame();
+      const { clientWidth: w, clientHeight: h } = editor.viewportRef!.nativeElement;
+      const fitted = Math.min(w / 1000, h / 600) * 0.95;
+      expect(editor.zoom()).toBeCloseTo(fitted, 5);
+      expect(editor.pan().x).toBeCloseTo((w - 1000 * fitted) / 2, 5);
+      expect(covered()).toBeTrue(); // no clicks until the catalog is there too
+
+      catalog.next([rack]);
+      fixture.detectChanges();
+      expect(covered()).toBeFalse();
+      expect(editor.zoom()).toBeCloseTo(fitted, 5);
+      expect(el().querySelector('[data-testid="zoom-level"]')!.textContent).toBe(`${Math.round(fitted * 100)}%`);
+    });
+
+    it("saving machines keeps the other tab's unsaved room edits, zoom and selection", async () => {
+      size();
+      editor.onSidebarDragStart({ dataTransfer: null } as DragEvent, rack);
+      const corner = editor.canvasRef.nativeElement.getBoundingClientRect();
+      editor.onCanvasDrop({ preventDefault: () => {}, clientX: corner.left + 50, clientY: corner.top + 50 } as DragEvent);
+      fixture.detectChanges();
+      click('Rooms & places');
+      await nextFrame();
+      const tab = rooms()!;
+      const fitness = tab.draft.areas[1];
+      tab.selectedId = fitness.id;
+      tab.field(fitness, 'name', 'Weights');
+      tab.zoomButton(2);
+      const zoom = tab.zoom();
+      fixture.detectChanges();
+
+      answerLater();
+      click('Save changes');
+      expect(service.updateEquipmentPositions).toHaveBeenCalledTimes(1);
+      expect(covered()).toBeTrue();
+      floors.next([structuredClone(floor)]);
+      fixture.detectChanges();
+      catalog.next([rack]);
+      fixture.detectChanges();
+      await nextFrame();
+
+      expect(covered()).toBeFalse();
+      expect(rooms()).toBe(tab);
+      expect(tab.draft.areas[1].name).toBe('Weights');
+      expect([tab.dirty, tab.selectedId, tab.zoom()]).toEqual([true, fitness.id, zoom]);
+      expect(editor.hasUnsavedChanges()).toBeFalse(); // the machines did save
+      expect(editor.layoutDirty()).toBeTrue(); // so leaving still asks
+      const open = spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(false) });
+      editor.selectFloor({ ...floor, id: 8 });
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(editor.selectedFloor()!.id).toBe(7);
+    });
+
+    it('still asks before leaving unsaved room edits after a click on the floor already open', async () => {
+      size();
+      click('Rooms & places');
+      await nextFrame();
+      rooms()!.field(rooms()!.draft.areas[1], 'name', 'Weights');
+      editor.selectFloor(editor.floors()[0]);
+      fixture.detectChanges();
+      expect(editor.layoutDirty()).toBeTrue();
+      expect(rooms()!.draft.areas[1].name).toBe('Weights');
+
+      // Confirming the switch drops them, and the question with them
+      spyOn((editor as any).dialog, 'open').and.returnValue({ afterClosed: () => of(true) });
+      editor.selectFloor({ ...floor, id: 8 });
+      expect(editor.layoutDirty()).toBeFalse();
+      fixture.detectChanges();
+      expect(rooms()!.draft.areas[1].name).toBe('Fitness');
+    });
+
+    it('uncovers the editor when a reload fails, with everything still there', () => {
+      size();
+      answerLater();
+      editor.loadData();
+      fixture.detectChanges();
+      expect(covered()).toBeTrue();
+      floors.error(new Error('offline'));
+      fixture.detectChanges();
+      expect(covered()).toBeFalse();
+      expect(editor.selectedFloor()!.id).toBe(7);
+      expect(snackBar.open).toHaveBeenCalledWith('Failed to load floor plans', 'Close', { duration: 3000 });
     });
   });
 

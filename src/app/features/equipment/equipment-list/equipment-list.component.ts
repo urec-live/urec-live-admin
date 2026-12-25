@@ -26,6 +26,7 @@ import { SelectionModel } from '@angular/cdk/collections';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Equipment, EquipmentStatus } from '../../../core/models/equipment.model';
 import { EquipmentService } from '../../../core/services/equipment.service';
+import { photoUrl, savedMessage } from '../../../shared/machine-photo';
 import {
   EquipmentFormComponent,
   EquipmentFormData,
@@ -140,6 +141,26 @@ interface FilterState {
               </td>
             </ng-container>
 
+            <!-- Picture column -->
+            <ng-container matColumnDef="picture">
+              <th mat-header-cell *matHeaderCellDef class="w-20">Picture</th>
+              <td mat-cell *matCellDef="let e">
+                <button
+                  type="button"
+                  class="my-1 flex h-12 w-12 items-center justify-center overflow-hidden rounded-md bg-gray-100 text-gray-400"
+                  [matTooltip]="photoUrl(e.imageUrl) ? 'Change picture' : 'Add a picture'"
+                  [attr.aria-label]="(photoUrl(e.imageUrl) ? 'Change the picture of ' : 'Add a picture of ') + e.name"
+                  (click)="openEdit(e)"
+                >
+                  @if (photoUrl(e.imageUrl); as url) {
+                    <img [src]="url" alt="" loading="lazy" class="h-full w-full object-cover" (error)="e.imageUrl = null" />
+                  } @else {
+                    <mat-icon class="!text-[20px] !h-5 !w-5">add_a_photo</mat-icon>
+                  }
+                </button>
+              </td>
+            </ng-container>
+
             <!-- Name column -->
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
@@ -152,7 +173,7 @@ interface FilterState {
             <ng-container matColumnDef="code">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Code</th>
               <td mat-cell *matCellDef="let e">
-                <code class="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded">{{
+                <code class="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded whitespace-nowrap">{{
                   e.code
                 }}</code>
               </td>
@@ -248,12 +269,14 @@ export class EquipmentListComponent implements OnInit, AfterViewInit {
   readonly qrActionsEnabled = false;
   columns = [
     ...(this.qrActionsEnabled ? ['select'] : []),
+    'picture',
     'name',
     'code',
     'status',
     'muscleGroups',
     'actions',
   ];
+  readonly photoUrl = photoUrl;
   statuses: EquipmentStatus[] = ['Available', 'In Use', 'Reserved', 'Out of Order'];
 
   loading = signal(false);
@@ -269,7 +292,7 @@ export class EquipmentListComponent implements OnInit, AfterViewInit {
       const matchesSearch =
         !f.search ||
         data.name.toLowerCase().includes(f.search) ||
-        data.code.toLowerCase().includes(f.search);
+        (data.code ?? '').toLowerCase().includes(f.search); // the backend can return a machine without a code
       const matchesStatus = !f.status || data.status === f.status;
       return matchesSearch && matchesStatus;
     };
@@ -355,9 +378,9 @@ export class EquipmentListComponent implements OnInit, AfterViewInit {
           .create(result)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
-            next: () => {
-              this.snackBar.open('Equipment added', undefined, {
-                duration: 2000,
+            next: (saved) => {
+              this.snackBar.open(savedMessage('Equipment added', saved), undefined, {
+                duration: saved.photoFailed ? 5000 : 2000,
               });
               this.loadEquipment();
             },
@@ -382,9 +405,9 @@ export class EquipmentListComponent implements OnInit, AfterViewInit {
           .update(equipment.id, result)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
-            next: () => {
-              this.snackBar.open('Equipment updated', undefined, {
-                duration: 2000,
+            next: (saved) => {
+              this.snackBar.open(savedMessage('Equipment updated', saved), undefined, {
+                duration: saved.photoFailed ? 5000 : 2000,
               });
               this.loadEquipment();
             },

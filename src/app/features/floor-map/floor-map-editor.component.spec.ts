@@ -27,6 +27,7 @@ describe('Floor map editor', () => {
   };
   const rack: FloorPlanEquipment = {
     id: 42, code: 'SQ1', name: 'Squat Rack', status: 'Available', exercise: 'Squat',
+    imageUrl: '/api/machines/42/photo?v=1',
     floorX: null, floorY: null, floorLabel: null, floorPlanId: null,
   };
   let fixture: ComponentFixture<FloorMapEditorComponent>;
@@ -328,7 +329,7 @@ describe('Floor map editor', () => {
         fixture.detectChanges();
 
         expect(open).toHaveBeenCalledWith(EquipmentFormComponent, jasmine.objectContaining({
-          data: { equipment: { name: 'Squat Rack', code: 'SQ1', status: 'Available' } },
+          data: { equipment: { name: 'Squat Rack', code: 'SQ1', status: 'Available', imageUrl: rack.imageUrl } },
         }));
         expect(equipment.update).toHaveBeenCalledOnceWith(42, form);
         expect(names()).toEqual(['Power Rack #2', 'Power Rack #3']);

@@ -18,6 +18,7 @@ export interface FloorPlanEquipment {
   code: string;
   name: string;
   status: string;
+  imageUrl?: string | null;
   exercise: string;
   floorX: number | null;
   floorY: number | null;

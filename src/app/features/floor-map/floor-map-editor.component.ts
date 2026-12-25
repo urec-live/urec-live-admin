@@ -38,6 +38,7 @@ import {
 } from '@angular/cdk/drag-drop';
 import { FloorPlanService } from '../../core/services/floor-plan.service';
 import { EquipmentService } from '../../core/services/equipment.service';
+import { savedMessage } from '../../shared/machine-photo';
 import { EquipmentStatus } from '../../core/models/equipment.model';
 import {
   EquipmentFormComponent,
@@ -1097,7 +1098,9 @@ export class FloorMapEditorComponent implements OnInit {
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: (eq) => {
-              this.snackBar.open(`${eq.name} added to the catalog`, undefined, { duration: 2000 });
+              this.snackBar.open(savedMessage(`${eq.name} added to the catalog`, eq), undefined, {
+                duration: eq.photoFailed ? 5000 : 2000,
+              });
               this.loadUnassigned();
             },
             error: () => this.snackBar.open('Failed to add equipment', 'Dismiss', { duration: 3000 }),
@@ -1386,14 +1389,19 @@ export class FloorMapEditorComponent implements OnInit {
   }
 
   /**
-   * Edit type: the selected copy's machine (name, code, status) in the Equipment page's form, saved at once.
+   * Edit type: the selected copy's machine (name, code, status, picture) in the Equipment page's form, saved at once.
    * Its copies on the map take the new name; the catalog reloads, so the floor's unsaved copies stay.
    */
   editType(eq: CanvasEquipment) {
     const type = this.unassignedEquipment().find((t) => t.id === (eq.typeId ?? eq.id));
     if (!type) return;
     const data: EquipmentFormData = {
-      equipment: { name: type.name, code: type.code, status: type.status as EquipmentStatus },
+      equipment: {
+        name: type.name,
+        code: type.code,
+        status: type.status as EquipmentStatus,
+        imageUrl: type.imageUrl,
+      },
     };
     this.dialog
       .open(EquipmentFormComponent, { data, width: '480px' })
@@ -1409,7 +1417,9 @@ export class FloorMapEditorComponent implements OnInit {
                 e.typeId === saved.id ? { ...e, code: saved.code, name: `${saved.name} #${e.copy}` } : e;
               this.canvasEquipment.update((list) => list.map(rename));
               this.floors.update((floors) => floors.map((f) => ({ ...f, equipment: f.equipment.map(rename) })));
-              this.snackBar.open(`${saved.name} saved`, undefined, { duration: 2000 });
+              this.snackBar.open(savedMessage(`${saved.name} saved`, saved), undefined, {
+                duration: saved.photoFailed ? 5000 : 2000,
+              });
               this.loadUnassigned();
             },
             // e.g. the machine was deleted meanwhile

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import {
   FormBuilder,
   FormGroup,
@@ -14,6 +14,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { photoUrl, shrinkPhoto } from '../../../shared/machine-photo';
 import {
   Equipment,
   EquipmentStatus,
@@ -22,7 +24,7 @@ import {
 
 export interface EquipmentFormData {
   /** The machine to edit (the Floor Map's catalog has only these fields); none adds one. */
-  equipment?: Pick<Equipment, 'name' | 'code' | 'status'>;
+  equipment?: Pick<Equipment, 'name' | 'code' | 'status' | 'imageUrl'>;
 }
 
 @Component({
@@ -35,6 +37,7 @@ export interface EquipmentFormData {
     MatInputModule,
     MatSelectModule,
     MatButtonModule,
+    MatIconModule,
   ],
   template: `
     <h2 mat-dialog-title>{{ isEdit ? 'Edit Equipment' : 'Add Equipment' }}</h2>
@@ -67,6 +70,36 @@ export interface EquipmentFormData {
             <mat-option value="Out of Order">Out of order</mat-option>
           </mat-select>
         </mat-form-field>
+
+        <div class="flex items-center gap-4">
+          @if (preview(); as url) {
+            <img
+              [src]="url"
+              alt="This machine's picture"
+              class="h-24 w-24 shrink-0 rounded-lg object-cover"
+              (error)="preview.set(null)"
+            />
+          } @else {
+            <div class="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-400">
+              <mat-icon>photo_camera</mat-icon>
+            </div>
+          }
+          <div>
+            <p class="mb-2 text-sm text-gray-500">
+              Members see this picture when they tap the machine on the map. Without one, they see a drawing.
+            </p>
+            <input #file type="file" accept="image/*" hidden (change)="choosePhoto(file)" />
+            <button mat-stroked-button type="button" [disabled]="reading()" (click)="file.click()">
+              {{ preview() ? 'Replace picture' : 'Upload picture' }}
+            </button>
+            @if (preview()) {
+              <button mat-button type="button" color="warn" [disabled]="reading()" (click)="removePhoto()">Remove</button>
+            }
+            @if (photoError()) {
+              <p role="alert" class="mt-2 text-sm text-red-700">{{ photoError() }}</p>
+            }
+          </div>
+        </div>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -75,20 +108,27 @@ export interface EquipmentFormData {
         mat-flat-button
         color="primary"
         (click)="submit()"
-        [disabled]="form.invalid"
+        [disabled]="form.invalid || reading()"
       >
         {{ isEdit ? 'Save Changes' : 'Add Equipment' }}
       </button>
     </mat-dialog-actions>
   `,
 })
-export class EquipmentFormComponent implements OnInit {
+export class EquipmentFormComponent implements OnInit, OnDestroy {
   readonly dialogRef = inject(MatDialogRef<EquipmentFormComponent>);
   readonly data = inject<EquipmentFormData>(MAT_DIALOG_DATA);
   private fb = inject(FormBuilder);
 
   statuses: EquipmentStatus[] = ['Available', 'In Use', 'Reserved', 'Out of Order'];
   form!: FormGroup;
+
+  /** What saving does to the picture: upload this one, remove it (null), or nothing (undefined). */
+  private photo?: Blob | null;
+  private chosenUrl = '';
+  readonly preview = signal(photoUrl(this.data.equipment?.imageUrl));
+  readonly reading = signal(false);
+  readonly photoError = signal('');
 
   get isEdit(): boolean {
     return !!this.data.equipment;
@@ -103,8 +143,37 @@ export class EquipmentFormComponent implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    URL.revokeObjectURL(this.chosenUrl);
+  }
+
+  async choosePhoto(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = ''; // so the same file can be chosen again
+    if (!file) return;
+    this.photoError.set('');
+    this.reading.set(true);
+    try {
+      this.photo = await shrinkPhoto(file);
+      URL.revokeObjectURL(this.chosenUrl);
+      this.chosenUrl = URL.createObjectURL(this.photo);
+      this.preview.set(this.chosenUrl);
+    } catch {
+      this.photoError.set("That file can't be read as a picture. Try a JPEG or PNG.");
+    } finally {
+      this.reading.set(false);
+    }
+  }
+
+  removePhoto(): void {
+    this.photo = this.data.equipment?.imageUrl ? null : undefined;
+    this.photoError.set('');
+    this.preview.set(null);
+  }
+
   submit(): void {
-    if (this.form.invalid) return;
-    this.dialogRef.close(this.form.value as CreateEquipmentRequest);
+    if (this.form.invalid || this.reading()) return;
+    const photo = this.photo === undefined ? {} : { photo: this.photo };
+    this.dialogRef.close({ ...this.form.value, ...photo } as CreateEquipmentRequest);
   }
 }
